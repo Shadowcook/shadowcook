@@ -15,11 +15,25 @@ import {
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { CookbookResponse, RecipeDetail } from '../../src/features/cookbook/model/types.ts';
+import type { RecipeJsonLd } from '../../src/features/cookbook/model/recipe-structured-data.ts';
 import { pdfRecipeFixture } from '../fixtures/pdf-recipe.ts';
 
 const recipe: RecipeDetail = pdfRecipeFixture();
+recipe.selectedVariant = 'original';
 recipe.steps[1]!.ingredients[1]!.special_kind = 'WAIT';
 recipe.steps[1]!.ingredients[1]!.note = '30-40 Minuten';
+const alternateRecipe: RecipeDetail = {
+  ...recipe,
+  selectedVariant: 'ohne-zucker',
+  image_url: '/api/cookbook/media/test-recipe-cover',
+  steps: [
+    {
+      ...recipe.steps[0]!,
+      instruction: 'Haferflocken einrühren.',
+      ingredients: [{ ...recipe.steps[0]!.ingredients[0]!, ingredient_name: 'Haferflocken' }],
+    },
+  ],
+};
 const cookbook: CookbookResponse = {
   tenant: { public_id: 'family', display_name: 'Family recipes', frontpage_heading: null },
   categories: [
@@ -100,7 +114,10 @@ before(async (): Promise<void> => {
       response.statusCode = recipeStatus;
       response.setHeader('x-request-id', 'recipe-read-support');
       if (recipeStatus === 429) response.setHeader('retry-after', '30');
-      response.end(JSON.stringify(recipeStatus === 200 ? recipe : { code: 'REQUEST_FAILED' }));
+      const variant: RecipeDetail = path.endsWith('?variant=ohne-zucker')
+        ? alternateRecipe
+        : recipe;
+      response.end(JSON.stringify(recipeStatus === 200 ? variant : { code: 'REQUEST_FAILED' }));
     } else {
       response.statusCode = 404;
       response.end('{}');
@@ -315,15 +332,47 @@ test('recipe SSR keeps WAIT in both UI and valid JSON-LD, and omits unrelated ov
   const response: Response = await fetch(`${origin}/family/recipes/${recipe.slug}`);
   const html: string = await response.text();
   const match: RegExpMatchArray | null = html.match(
-    /<script type="application\/ld\+json">(.*?)<\/script>/s,
+    /<script id="recipe-json-ld" type="application\/ld\+json">(.*?)<\/script>/s,
   );
   assert.ok(match);
-  const data: { recipeInstructions: Array<{ text: string }> } = JSON.parse(match[1]!);
+  const data: RecipeJsonLd = JSON.parse(match[1]!);
+  assert.equal(data.image, undefined);
+  assert.equal(data.name, recipe.title);
   assert.match(data.recipeInstructions[1]!.text, /30-40 Minuten/);
   assert.doesNotMatch(data.recipeInstructions[0]!.text, /30-40/);
   assert.match(html, /recipe-ingredient-note[^>]*>.*?30-40 Minuten/);
   assert.doesNotMatch(html, /Unrelated recipe|Synthetic overview/);
   assert.match(html, /&quot;slug&quot;:\[0,&quot;cakes&quot;\]/);
+});
+
+test('variant deep links render their own recipe, canonical URL and absolute cover image', async (): Promise<void> => {
+  const path: string = `/family/recipes/${recipe.slug}`;
+  const response: Response = await fetch(
+    `${origin}/family/baking/cakes/recipes/${recipe.slug}/ohne-zucker?tracking=example`,
+  );
+  const html: string = await response.text();
+  const match: RegExpMatchArray | null = html.match(
+    /<script id="recipe-json-ld" type="application\/ld\+json">(.*?)<\/script>/s,
+  );
+  assert.equal(response.status, 200);
+  assert.ok(match);
+  const data: RecipeJsonLd = JSON.parse(match[1]!);
+  const canonical: URL = new URL(data.url);
+  assert.equal(canonical.pathname, `${path}/ohne-zucker`);
+  assert.equal(canonical.search, '');
+  assert.equal(data['@type'], 'Recipe');
+  assert.equal(data['@id'], canonical.href);
+  assert.equal(data.name, `${recipe.title} (Ohne Zucker)`);
+  assert.equal(data.image, `${canonical.origin}${alternateRecipe.image_url}`);
+  assert.deepEqual(data.recipeIngredient, ['125.5 g Haferflocken gesiebt']);
+  assert.deepEqual(data.recipeInstructions, [
+    { '@type': 'HowToStep', position: 1, text: 'Haferflocken einrühren.' },
+  ]);
+  assert.ok(html.includes(`rel="canonical" href="${canonical}"`));
+  assert.match(html, /class="recipe-detail__variant"[^>]*>[^<]*<select>/);
+  assert.match(html, /<option value="original">Original<\/option>/);
+  assert.match(html, /<option value="ohne-zucker" selected="">Ohne Zucker<\/option>/);
+  assert.doesNotMatch(html, /<details[^>]*class="recipe-page__variants"/);
 });
 
 test('recipe response measurements with 101 synthetic recipes', async (): Promise<void> => {
@@ -427,7 +476,7 @@ test('special notes cannot terminate the structured-data script', async (): Prom
     const response: Response = await fetch(`${origin}/family/recipes/${recipe.slug}`);
     const html: string = await response.text();
     const match: RegExpMatchArray | null = html.match(
-      /<script type="application\/ld\+json">(.*?)<\/script>/s,
+      /<script id="recipe-json-ld" type="application\/ld\+json">(.*?)<\/script>/s,
     );
     assert.ok(match);
     const data: { recipeInstructions: Array<{ text: string }> } = JSON.parse(match[1]!);

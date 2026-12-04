@@ -21,7 +21,7 @@ import {
   cookbookManagementPath,
   isCookbookManagementAccessDenied,
 } from './model/management-access';
-import type { CookbookResponse, Recipe, RecipeDetail } from './model/types';
+import type { CookbookResponse, RecipeDetail, RecipeVariant } from './model/types';
 import { recipeDietFilter, type RecipeDiet } from './model/recipe-metadata';
 import RecipeEditor from './components/RecipeEditor';
 import RecipeImportScreen from './import/RecipeImportScreen';
@@ -43,6 +43,8 @@ import RecipeShareDialog from './components/RecipeShareDialog';
 import ServiceAccountManagement from './components/ServiceAccountManagement';
 import type { RecipeShareLink } from './components/RecipeShareDialog';
 import AiContextDialog from './components/AiContextDialog';
+import { updateRecipePageMetadata } from './browser/recipe-page-metadata';
+import { recipePageJsonLd } from './model/recipe-structured-data';
 import '../../styles/cookbook.css';
 
 interface CookbookScreenProperties {
@@ -51,6 +53,7 @@ interface CookbookScreenProperties {
   initialCategoryId?: string | null;
   initialRecipeCategoryId?: string | null;
   initialRecipe?: RecipeDetail | null;
+  recipePageOrigin?: string;
   initialTenantSlug?: string;
   initialManagementRoute?: ManagementRoute;
   initialLogin?: boolean;
@@ -91,6 +94,7 @@ function CookbookScreen({
   initialCategoryId = null,
   initialRecipeCategoryId = null,
   initialRecipe = null,
+  recipePageOrigin,
   initialTenantSlug,
   initialManagementRoute,
   initialLogin = false,
@@ -125,6 +129,7 @@ function CookbookScreen({
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(initialCategoryId);
   const [recipeCategoryId, setRecipeCategoryId] = useState<string | null>(initialRecipeCategoryId);
   const [selectedRecipe, setSelectedRecipe] = useState<RecipeDetail | null>(initialRecipe);
+  const recipeRequestVersion: RefObject<number> = useRef<number>(0);
   const isRecipeLoading: boolean = false;
   const [recipeError, setRecipeError] = useState<string>('');
   const [recipeFilter, setRecipeFilter] = useState<string>('');
@@ -162,6 +167,8 @@ function CookbookScreen({
   }, []);
   useEffect((): (() => void) => {
     function restoreLocation(): void {
+      const requestVersion: number = ++recipeRequestVersion.current;
+      setSelectedRecipe(null);
       const currentManagementRoute: ManagementRoute = managementRoute(window.location.pathname);
       setIsCategoryEditor(currentManagementRoute.isCategoryEditor);
       setEditorPath(currentManagementRoute.editorPath);
@@ -171,13 +178,34 @@ function CookbookScreen({
         new URLSearchParams(window.location.search).get('diet'),
       );
       setDietFilter(restoredDiet);
-      void loadCookbook(1, recipeFilter, restoredDiet).then(
-        (loaded: CookbookResponse): Promise<void> => applyBrowserLocation(loaded),
-      );
+      void loadCookbook(1, recipeFilter, restoredDiet).then((loaded: CookbookResponse): void => {
+        if (requestVersion === recipeRequestVersion.current) void applyBrowserLocation(loaded);
+      });
     }
     window.addEventListener('popstate', restoreLocation);
     return (): void => window.removeEventListener('popstate', restoreLocation);
   }, [cookbook, locale]);
+  const displayedRecipe: RecipeDetail | null =
+    screen === 'dashboard' &&
+    !isCategoryEditor &&
+    editorPath === null &&
+    shareToken === null &&
+    loadError === null
+      ? selectedRecipe
+      : null;
+  useEffect((): void => {
+    updateRecipePageMetadata(
+      displayedRecipe === null
+        ? null
+        : recipePageJsonLd(
+            displayedRecipe,
+            cookbook,
+            tenantSlug,
+            recipePageOrigin ?? window.location.origin,
+            text,
+          ),
+    );
+  }, [displayedRecipe, cookbook, tenantSlug, recipePageOrigin, text]);
   useEffect((): void => {
     const shell: HTMLElement | null = document.querySelector('.application-shell');
     shell?.classList.toggle('application-shell--admin', isCategoryEditor || editorPath !== null);
@@ -326,31 +354,38 @@ function CookbookScreen({
   }
   async function selectRecipeVariant(slug: string): Promise<void> {
     if (selectedRecipe === null) return;
+    const requestVersion: number = ++recipeRequestVersion.current;
+    const originalPath: string = window.location.pathname;
     try {
       const recipe: RecipeDetail = await request<RecipeDetail>(
         `/cookbook/recipes/${selectedRecipe.public_id}?variant=${encodeURIComponent(slug)}`,
       );
-      setSelectedRecipe(recipe);
-      const overviewRecipe = cookbook.recipes.find(
-        (candidate: Recipe): boolean => candidate.public_id === selectedRecipe.public_id,
+      if (
+        requestVersion !== recipeRequestVersion.current ||
+        window.location.pathname !== originalPath
+      )
+        return;
+      const path: string = cookbookPath(
+        tenantSlug,
+        cookbook.categories,
+        selectedCategoryId,
+        recipe,
+        recipe.variants.some(
+          (variant: RecipeVariant): boolean =>
+            variant.slug === recipe.selectedVariant && variant.is_default,
+        )
+          ? null
+          : recipe.selectedVariant,
       );
-      const tenantSlug = tenantSlugFromPath();
-      if (overviewRecipe !== undefined && tenantSlug !== null)
-        window.history.pushState(
-          null,
-          '',
-          cookbookPath(
-            tenantSlug,
-            cookbook.categories,
-            selectedCategoryId,
-            overviewRecipe,
-            recipe.selectedVariant === recipe.variants.find((variant) => variant.is_default)?.slug
-              ? null
-              : recipe.selectedVariant,
-          ),
-        );
+      if (path !== originalPath) window.history.pushState(null, '', path);
+      setRecipeError('');
+      setSelectedRecipe(recipe);
     } catch (error: unknown) {
-      setRecipeError(recipeRequestError(error, text));
+      if (
+        requestVersion === recipeRequestVersion.current &&
+        window.location.pathname === originalPath
+      )
+        setRecipeError(recipeRequestError(error, text));
     }
   }
   function editSelectedRecipe(): void {
@@ -492,6 +527,7 @@ function CookbookScreen({
     loaded: CookbookResponse,
     preservedRecipe: RecipeDetail | null = null,
   ): Promise<void> {
+    const originalPath: string = window.location.pathname;
     const currentManagementRoute: ManagementRoute = managementRoute(window.location.pathname);
     if (currentManagementRoute.isCategoryEditor || currentManagementRoute.editorPath !== null) {
       setSelectedCategoryId(null);
@@ -509,20 +545,31 @@ function CookbookScreen({
     if (
       preservedRecipe !== null &&
       preservedRecipe.public_id === location.recipe.public_id &&
-      (location.variantSlug === null || preservedRecipe.selectedVariant === location.variantSlug)
+      preservedRecipe.selectedVariant ===
+        (location.variantSlug ??
+          preservedRecipe.variants.find((variant: RecipeVariant): boolean => variant.is_default)
+            ?.slug)
     ) {
       setSelectedRecipe(preservedRecipe);
       return;
     }
+    const requestVersion: number = ++recipeRequestVersion.current;
     setSelectedRecipe(null);
     try {
-      setSelectedRecipe(
-        await request<RecipeDetail>(
-          `/cookbook/recipes/${location.recipe.public_id}${location.variantSlug === null ? '' : `?variant=${encodeURIComponent(location.variantSlug)}`}`,
-        ),
+      const recipe: RecipeDetail = await request<RecipeDetail>(
+        `/cookbook/recipes/${location.recipe.public_id}${location.variantSlug === null ? '' : `?variant=${encodeURIComponent(location.variantSlug)}`}`,
       );
+      if (
+        requestVersion === recipeRequestVersion.current &&
+        window.location.pathname === originalPath
+      )
+        setSelectedRecipe(recipe);
     } catch (error: unknown) {
-      setRecipeError(recipeRequestError(error, text));
+      if (
+        requestVersion === recipeRequestVersion.current &&
+        window.location.pathname === originalPath
+      )
+        setRecipeError(recipeRequestError(error, text));
     }
   }
   if (loadError !== null && editorPath === null && !isCategoryEditor)
