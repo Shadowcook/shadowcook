@@ -148,6 +148,27 @@ export interface Translation {
     invalid: string;
   };
   registration: {
+    nameRequired: string;
+    emailRequired: string;
+    emailInvalid: string;
+    passwordRequired: string;
+    passwordTooLong: string;
+    passwordTooWeak: string;
+    passwordTarget: string;
+    passwordRejected: string;
+    cookbookRequirements: string;
+    cookbookBlocked: string;
+    cookbookChecking: string;
+    cookbookCheckFailed: string;
+    challenge: string;
+    challengeRequired: string;
+    challengeRejected: string;
+    loadingRequirements: string;
+    requirementsFailed: string;
+    outstanding: string;
+    retryCheck: string;
+    rateLimited: string;
+    submitFailed: string;
     checkEmailTitle: string;
     verificationTitle: string;
     verificationSuccessTitle: string;

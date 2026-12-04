@@ -1703,3 +1703,70 @@ body:has(.application-dialog[open]) {
   padding: 0.75rem 1.5rem;
   text-align: center;
 }
+
+.registration-field-error {
+  margin: 0.35rem 0 0;
+  color: #922f22;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.auth-panel input[aria-invalid='true'] {
+  border-color: #b64b3a;
+}
+
+.registration-password-target {
+  margin: 0.5rem 0 0.35rem;
+  color: #4d4037;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+#registration-password-requirements .password-entropy-meter-container .hint {
+  margin-block: 0.35rem 0;
+}
+
+.registration-status:not(:empty) {
+  padding: 0.75rem 0.9rem;
+  border-inline-start: 0.25rem solid #a53d25;
+  background: #fff3e5;
+  color: #4d4037;
+}
+
+.registration-status p {
+  margin: 0;
+}
+
+.registration-submission-feedback {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.registration-submission-feedback .message {
+  margin-block: 0;
+}
+
+.feedback-slot {
+  display: grid;
+  min-inline-size: 0;
+  align-items: start;
+}
+
+.feedback-slot > div {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+
+.feedback-slot__reserve {
+  visibility: hidden;
+}
+
+#registration-cookbook-feedback .cookbook-url-preview code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.registration-feedback-retry button {
+  margin-block-start: 0.35rem;
+}

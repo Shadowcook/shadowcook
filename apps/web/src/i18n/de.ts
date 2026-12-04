@@ -164,6 +164,31 @@ export const de: Translation = {
     invalid: 'Dieser Link zum Zurücksetzen des Passworts ist ungültig oder abgelaufen.',
   },
   registration: {
+    nameRequired: 'Gib einen Namen mit 1 bis 120 Zeichen ein.',
+    emailRequired: 'Gib deine E-Mail-Adresse ein.',
+    emailInvalid: 'Gib eine gültige E-Mail-Adresse mit einer Domainendung ein.',
+    passwordRequired: 'Gib ein Passwort ein.',
+    passwordTooLong: 'Verwende höchstens {maximum} Zeichen.',
+    passwordTooWeak:
+      'Dein Passwort braucht mindestens {threshold} Bit. Versuche es mit mehreren unabhängigen Wörtern oder einem Passwort aus einem Passwortmanager.',
+    passwordTarget: 'Mindeststärke: {threshold} Bit geschätzte Entropie',
+    passwordRejected:
+      'Der Server hat dieses Passwort abgelehnt. Prüfe die aktuelle Mindeststärke und wähle ein anderes Passwort.',
+    cookbookRequirements:
+      'Beginne mit einem Buchstaben A–Z oder einer Ziffer und verwende mindestens drei solcher Zeichen. Der Name darf höchstens 120 Zeichen lang sein.',
+    cookbookBlocked: 'Diese Kochbuch-URL ist reserviert oder gesperrt. Wähle einen anderen Namen.',
+    cookbookChecking: 'Kochbuch-URL wird geprüft …',
+    cookbookCheckFailed: 'Die Kochbuch-URL konnte nicht geprüft werden. Wiederhole die Prüfung.',
+    challenge: 'Sicherheitsprüfung',
+    challengeRequired: 'Schließe die Sicherheitsprüfung ab, um fortzufahren.',
+    challengeRejected: 'Die Sicherheitsprüfung ist fehlgeschlagen. Versuche es erneut.',
+    loadingRequirements: 'Registrierungsvoraussetzungen werden geladen …',
+    requirementsFailed:
+      'Die Registrierungsvoraussetzungen konnten nicht geladen werden. Versuche es erneut.',
+    outstanding: 'Noch offen:',
+    retryCheck: 'Erneut versuchen',
+    rateLimited: 'Zu viele Registrierungsversuche. Warte kurz, bevor du es erneut versuchst.',
+    submitFailed: 'Deine Registrierung konnte nicht gesendet werden. Versuche es erneut.',
     checkEmailTitle: 'Fast geschafft — schau in dein Postfach!',
     verificationTitle: 'Deine E-Mail wird bestätigt …',
     verificationSuccessTitle: 'Willkommen in der Küche!',

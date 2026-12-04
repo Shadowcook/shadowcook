@@ -2779,7 +2779,7 @@ paths:
   /account/cookbook-slug-preview:
     get:
       operationId: getCookbookSlugPreview
-      summary: Returns the URL slug derived from a cookbook name and whether it is currently unused.
+      summary: Returns the URL slug derived from a cookbook name and whether it is available or blocked.
       parameters:
         - name: cookbookName
           in: query
@@ -2801,15 +2801,17 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [slug, available]
+                required: [slug, available, blocked]
                 properties:
                   slug: { type: string }
                   available: { type: boolean }
+                  blocked:
+                    { type: boolean, description: The slug is reserved or matches a blocked term. }
         '400': { description: Cookbook details are invalid. }
   /registration/config:
     get:
       operationId: getPublicRegistrationConfiguration
-      summary: Returns whether public self-service registration is enabled.
+      summary: Returns public self-service registration settings and password requirements.
       responses:
         default: { $ref: '#/components/responses/UnexpectedError' }
         '200':
@@ -2819,11 +2821,16 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [enabled, turnstileSiteKey, turnstileRequired]
+                required: [enabled, turnstileSiteKey, turnstileRequired, minimumPasswordEntropy]
                 properties:
                   enabled: { type: boolean }
                   turnstileSiteKey: { type: string }
                   turnstileRequired: { type: boolean }
+                  minimumPasswordEntropy:
+                    type: integer
+                    minimum: 1
+                    maximum: 256
+                    description: Minimum estimated entropy in bits for public registration.
   /admin/registration-settings:
     get:
       operationId: getRegistrationSettings
@@ -2972,11 +2979,9 @@ paths:
                 displayName: { $ref: '#/components/schemas/ProfileName' }
                 email: { type: string, format: email }
                 password:
-                  {
-                    type: string,
-                    format: password,
-                    description: Must meet the configured minimum estimated entropy.,
-                  }
+                  type: string
+                  format: password
+                  description: Must meet the configured minimum estimated entropy and contain at most 1024 UTF-16 code units.
                 tenantName:
                   type: [string, 'null']
                   minLength: 3
@@ -2999,10 +3004,51 @@ paths:
                 required: [message]
                 properties:
                   message: { type: string }
-        '400': { description: Registration details or Turnstile verification are invalid. }
-        '403': { description: Public registration is disabled. }
-        '429': { description: Registration request limit reached. }
-        '503': { description: Verification email delivery is unavailable. }
+        '400':
+          description: Registration details or Turnstile verification are invalid.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
+                  - properties:
+                      code:
+                        {
+                          enum:
+                            [
+                              INVALID_REGISTRATION,
+                              INVALID_PASSWORD,
+                              COOKBOOK_SLUG_BLOCKED,
+                              TURNSTILE_REJECTED,
+                            ],
+                        }
+        '403':
+          description: Public registration is disabled.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
+                  - properties:
+                      code: { enum: [REGISTRATION_DISABLED] }
+        '429':
+          description: Registration request limit reached.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
+                  - properties:
+                      code: { enum: [REGISTRATION_RATE_LIMITED] }
+        '503':
+          description: Verification email delivery is unavailable.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
+                  - properties:
+                      code: { enum: [REGISTRATION_UNAVAILABLE] }
   /registration/resend-verification:
     post:
       operationId: resendRegistrationVerification
@@ -12195,6 +12241,12 @@ components:
             - MAIL_NOT_CONFIGURED
             - MAIL_DELIVERY_FAILED
             - INVALID_PASSWORD
+            - INVALID_REGISTRATION
+            - COOKBOOK_SLUG_BLOCKED
+            - TURNSTILE_REJECTED
+            - REGISTRATION_DISABLED
+            - REGISTRATION_RATE_LIMITED
+            - REGISTRATION_UNAVAILABLE
             - PASSWORD_CHANGE_REQUIRED
             - RECIPE_NOT_FOUND
             - RECIPE_DRAFT_NOT_FOUND
