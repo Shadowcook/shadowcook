@@ -4,6 +4,8 @@ import type { RecipeDiet, RecipeFacts } from './recipe-metadata';
 export interface IngredientUsage {
   sort_order: number;
   amount: string | null;
+  amount_max: string | null;
+  amount_text: string | null;
   unit_public_id: string | null;
   unit_symbol: string | null;
   unit_localization_key: string | null;

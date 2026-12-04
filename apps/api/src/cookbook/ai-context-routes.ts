@@ -406,6 +406,7 @@ async function recipeForGrant(
   );
   const ingredients = await pool.query(
     `SELECT recipe_step.id AS step_public_id, ingredient_usage.sort_order, ingredient_usage.amount::text,
+        ingredient_usage.amount_max::text, ingredient_usage.amount_text,
        unit.symbol AS unit_symbol, COALESCE(ingredient_alias.alias, ingredient.canonical_name, ingredient_usage.text_override) AS ingredient_name,
        ingredient_usage.special_kind, ingredient_usage.note, ingredient_usage.is_optional
      FROM ingredient_usage INNER JOIN recipe_step ON recipe_step.id = ingredient_usage.recipe_step_id
@@ -480,7 +481,8 @@ async function revisionContents(pool: Pool, revisionId: string): Promise<unknown
       `SELECT recipe_step.id AS public_id, recipe_step.step_key, recipe_step.sort_order, recipe_step.instruction,
        COALESCE(json_agg(json_build_object(
          'usageKey', ingredient_usage.usage_key, 'ingredientName', COALESCE(ingredient_alias.alias, ingredient.canonical_name, ingredient_usage.text_override),
-         'amount', ingredient_usage.amount::text, 'unitSymbol', unit.symbol, 'specialKind', ingredient_usage.special_kind,
+         'amount', ingredient_usage.amount::text,
+          'amountMax', ingredient_usage.amount_max::text, 'amountText', ingredient_usage.amount_text, 'unitSymbol', unit.symbol, 'specialKind', ingredient_usage.special_kind,
          'note', ingredient_usage.note, 'isOptional', ingredient_usage.is_optional, 'sortOrder', ingredient_usage.sort_order
        ) ORDER BY ingredient_usage.sort_order) FILTER (WHERE ingredient_usage.id IS NOT NULL), '[]') AS ingredients
        FROM recipe_step LEFT JOIN ingredient_usage ON ingredient_usage.recipe_step_id = recipe_step.id

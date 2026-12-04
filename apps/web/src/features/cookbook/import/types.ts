@@ -24,6 +24,8 @@ export interface ImportEntry {
   text?: string;
   specialKind?: string;
   amount?: string;
+  amountMax?: string;
+  amountText?: string;
   unitKey?: string;
   isOptional?: boolean;
   note?: string;

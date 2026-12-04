@@ -81,16 +81,15 @@ or special entries, consult [the variant example](examples/variants.json) and
   it in an entry. See the examples and [the format guide](references/format.md).
 - Order steps and entries through their arrays. Variants explicitly list included
   step keys; exactly one variant is default and it must be visible.
-- Use decimal strings for amounts and unit conversions. Omit unknown amounts and
-  conversions. Do not guess whether an unspecified cup means a US cup or another unit.
-- Treat structured `amount` and `unitKey` as authoritative. Notes must not contradict,
-  repeat or weaken that quantity with another amount, a range or "approximately" in
-  the same unit. For `12 g` cocoa, use a note such as "ungesüßt", never
-  "ungesüßt, ca. 10–15 g". If only a range is known, omit the structured amount
-  instead of inventing an exact value; see the format guide's quantity rules.
-- Prefer a deliberate, reproducible quantity whenever the recipe allows one to be established.
-  A quantity does not need to be universally optimal to be authoritative for this recipe.
-  Omit it only when it cannot be meaningfully determined in advance.
+- Use decimal strings with a point for numeric amounts and unit conversions. For
+  a range, set `amount` to the lower bound and `amountMax` to the upper bound.
+  For an authored qualitative amount such as "nach Geschmack", use `amountText`
+  by itself. Omit unknown amounts and conversions. Do not guess whether an
+  unspecified cup means a US cup or another unit.
+- Treat the quantity fields and `unitKey` as authoritative. Keep competing
+  quantities and approximation qualifiers out of notes. For 12 g cocoa, a note
+  can say "ungesüßt". Prefer deliberate and reproducible quantities when the
+  recipe allows them.
 - Preserve known source identities and lineage when adapting a sourced recipe.
   Invent only document-local keys. Unknown origin, UUIDs, nutrition and other metadata
   stay absent. Source claims do not establish federation trust or grant access.

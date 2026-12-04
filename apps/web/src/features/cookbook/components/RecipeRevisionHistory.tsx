@@ -1,3 +1,4 @@
+import { formatIngredientAmount } from '../model/ingredient-amount';
 import { useEffect, useState } from 'react';
 import type { JSX } from 'react';
 import type { Translation } from '../../../i18n';
@@ -22,6 +23,8 @@ interface RevisionUsage {
   textOverride: string | null;
   specialKind: string | null;
   amount: string | null;
+  amountMax: string | null;
+  amountText: string | null;
   unitSymbol: string | null;
   note: string | null;
   isOptional: boolean;
@@ -160,7 +163,7 @@ function Snapshot(properties: { snapshot: RevisionSnapshot; text: Translation })
           {step.ingredients.length === 0 ? null : (
             <ul>
               {step.ingredients.map((usage: RevisionUsage): JSX.Element => (
-                <li key={usage.usageKey}>{formatUsage(usage)}</li>
+                <li key={usage.usageKey}>{formatUsage(usage, properties.text)}</li>
               ))}
             </ul>
           )}
@@ -250,7 +253,9 @@ function usageValue(usage: RevisionUsage): string {
     usage.ingredientName,
     usage.textOverride,
     usage.specialKind,
-    displayAmount(usage.amount),
+    usage.amount,
+    usage.amountMax,
+    usage.amountText,
     usage.unitSymbol,
     usage.note,
     usage.isOptional,
@@ -291,18 +296,14 @@ function sameMappedValues<T>(
     .sort();
   return currentValues.join('\n') === previousValues.join('\n');
 }
-function formatUsage(usage: RevisionUsage): string {
+function formatUsage(usage: RevisionUsage, text: Translation): string {
   if (usage.specialKind !== null) return usage.textOverride ?? '';
   return [
-    displayAmount(usage.amount),
+    formatIngredientAmount(usage.amount, usage.amountMax, usage.amountText, text.locale),
     usage.unitSymbol,
     usage.ingredientName ?? usage.textOverride,
     usage.note,
   ]
     .filter((value: string | null): value is string => value !== null && value.length > 0)
     .join(' ');
-}
-function displayAmount(amount: string | null): string | null {
-  if (amount === null || !amount.includes('.')) return amount;
-  return amount.replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
 }

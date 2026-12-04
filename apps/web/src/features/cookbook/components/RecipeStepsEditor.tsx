@@ -1,3 +1,4 @@
+import { formatIngredientAmount } from '../model/ingredient-amount';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, JSX, MouseEvent, RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -30,6 +31,11 @@ interface Usage {
   note: string;
   isOptional: boolean;
   isFreeTextMode: boolean;
+}
+interface LoadedUsage extends Omit<Usage, 'amount'> {
+  amount: string | null;
+  amountMax: string | null;
+  amountText: string | null;
 }
 interface SavedUsage {
   ingredientPublicId: string;
@@ -107,7 +113,12 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
     try {
       const [stepResponse, catalogue] = await Promise.all([
         request<{
-          steps: Array<{ id: string; stepKey: string; instruction: string; ingredients: Usage[] }>;
+          steps: Array<{
+            id: string;
+            stepKey: string;
+            instruction: string;
+            ingredients: LoadedUsage[];
+          }>;
         }>(`${base}/steps`),
         request<{ units: Unit[] }>(
           `/cookbook/tenants/${encodeURIComponent(properties.tenantSlug)}/editor-catalogue`,
@@ -127,7 +138,7 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
           id: step.id,
           instruction: step.instruction,
           ingredients: Array.isArray(step.ingredients)
-            ? step.ingredients.map((usage: Usage): Usage => ({
+            ? step.ingredients.map((usage: LoadedUsage): Usage => ({
                 ...emptyUsage,
                 ...usage,
                 ingredientPublicId: usage.ingredientPublicId ?? '',
@@ -135,7 +146,12 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
                 ingredientName: usage.ingredientName ?? '',
                 textOverride: usage.textOverride ?? '',
                 specialKind: usage.specialKind ?? '',
-                amount: normalizeAmount(usage.amount ?? ''),
+                amount: formatIngredientAmount(
+                  usage.amount,
+                  usage.amountMax,
+                  usage.amountText,
+                  properties.text.locale,
+                ),
                 unitPublicId: usage.unitPublicId ?? '',
                 note: usage.note ?? '',
                 isFreeTextMode:
@@ -323,7 +339,7 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
           ingredientAliasPublicId: usage.ingredientAliasPublicId,
           textOverride: usage.textOverride,
           specialKind: usage.specialKind,
-          amount: usage.amount,
+          amount: usage.amount.trim(),
           unitPublicId: usage.unitPublicId,
           note: usage.note,
           isOptional: usage.isOptional,
@@ -409,10 +425,10 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
                   }
                   onBlur={(event): void =>
                     updateUsage(stepIndex, usageIndex, {
-                      amount: normalizeAmount(event.currentTarget.value),
+                      amount: event.currentTarget.value.trim(),
                     })
                   }
-                  inputMode="decimal"
+                  aria-label={properties.text.recipeEditor.amount}
                   placeholder={properties.text.recipeEditor.amount}
                 />
                 <select
@@ -620,11 +636,6 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
           )}
     </section>
   );
-}
-
-function normalizeAmount(amount: string): string {
-  if (!amount.includes('.')) return amount;
-  return amount.replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
 }
 
 function recipeLinkSelectionAt(

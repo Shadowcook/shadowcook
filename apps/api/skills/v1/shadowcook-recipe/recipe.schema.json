@@ -196,6 +196,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["key", "kind", "ingredientKey"],
+      "dependencies": {
+        "amountMax": ["amount"]
+      },
+      "not": {
+        "required": ["amount", "amountText"]
+      },
       "properties": {
         "key": {
           "$ref": "#/definitions/key"
@@ -212,6 +218,12 @@
         "amount": {
           "$ref": "#/definitions/decimal"
         },
+        "amountMax": {
+          "$ref": "#/definitions/decimal"
+        },
+        "amountText": {
+          "$ref": "#/definitions/nonEmptyText"
+        },
         "unitKey": {
           "$ref": "#/definitions/key"
         },
@@ -227,6 +239,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["key", "kind", "text"],
+      "dependencies": {
+        "amountMax": ["amount"]
+      },
+      "not": {
+        "required": ["amount", "amountText"]
+      },
       "properties": {
         "key": {
           "$ref": "#/definitions/key"
@@ -239,6 +257,12 @@
         },
         "amount": {
           "$ref": "#/definitions/decimal"
+        },
+        "amountMax": {
+          "$ref": "#/definitions/decimal"
+        },
+        "amountText": {
+          "$ref": "#/definitions/nonEmptyText"
         },
         "unitKey": {
           "$ref": "#/definitions/key"

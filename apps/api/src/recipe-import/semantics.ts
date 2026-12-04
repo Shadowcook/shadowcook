@@ -1,3 +1,4 @@
+import { isOrderedAmountRange, parseIngredientAmount } from '../cookbook/ingredient-amount.js';
 import type {
   ImportIssue,
   PortableIngredient,
@@ -91,6 +92,16 @@ export function portableRecipeIssues(document: PortableRecipeDocument): ImportIs
         )
           add(path, 'REFERENCE');
       }
+      if (
+        entry.amountMax !== undefined &&
+        (entry.amount === undefined || !isOrderedAmountRange(entry.amount, entry.amountMax))
+      )
+        add(`${path}/amountMax`, 'SCHEMA');
+      if (
+        entry.amountText !== undefined &&
+        parseIngredientAmount(entry.amountText)?.amountText == null
+      )
+        add(`${path}/amountText`, 'SCHEMA');
       if (entry.unitKey !== undefined && !units.has(entry.unitKey)) add(path, 'REFERENCE');
     });
   });

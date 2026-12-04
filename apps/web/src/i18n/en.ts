@@ -640,7 +640,7 @@ export const en: Translation = {
     invalidCategory:
       'A selected category is no longer available in this cookbook. Select it again.',
     invalidSteps:
-      'The preparation steps are invalid. Check ingredient selections, units, and amounts. Amounts must be non-negative numbers with a decimal point and no more than 12 decimal places.',
+      'The preparation steps are invalid. Check ingredient selections, units, and amounts. Use text, a non-negative number, or an ascending range such as 1.5 - 2. Numbers accept a decimal point or comma and up to 12 digits before and after the separator.',
     invalidVariant: 'The variant data is invalid. Check its name, URL name, and settings.',
     recipeNotFound: 'This recipe no longer exists or is unavailable in this cookbook.',
     draftNotFound: 'This recipe no longer has an editable draft.',
