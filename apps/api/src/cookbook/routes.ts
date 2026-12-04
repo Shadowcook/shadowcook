@@ -72,6 +72,8 @@ interface IngredientUsageRow {
   step_public_id: string;
   sort_order: number;
   amount: string | null;
+  amount_max: string | null;
+  amount_text: string | null;
   unit_public_id: string | null;
   unit_symbol: string | null;
   unit_localization_key: string | null;
@@ -601,6 +603,7 @@ export function registerCookbookRoutes(api: FastifyInstance, pool: Pool): void {
       const ingredientUsages = await pool.query<IngredientUsageRow>(
         `
       SELECT recipe_step.id AS step_public_id, ingredient_usage.sort_order, ingredient_usage.amount::text,
+        ingredient_usage.amount_max::text, ingredient_usage.amount_text,
         unit.public_id AS unit_public_id, unit.symbol AS unit_symbol,
         unit.localization_key AS unit_localization_key,
         ${unitTranslationsSql()} AS unit_translations,

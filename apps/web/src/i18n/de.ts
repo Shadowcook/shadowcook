@@ -665,7 +665,7 @@ export const de: Translation = {
     invalidCategory:
       'Eine ausgewählte Kategorie ist in diesem Kochbuch nicht mehr verfügbar. Wähle sie erneut aus.',
     invalidSteps:
-      'Die Zubereitungsschritte sind ungültig. Prüfe Zutaten, Einheiten und Mengen. Mengen müssen nichtnegative Zahlen mit einem Dezimalpunkt und höchstens 12 Nachkommastellen sein.',
+      'Die Zubereitungsschritte sind ungültig. Prüfe Zutaten, Einheiten und Mengen. Gib Text, eine nichtnegative Zahl oder einen aufsteigenden Bereich wie 1,5 - 2 ein. Zahlen akzeptieren Punkt oder Komma und bis zu 12 Stellen vor und nach dem Trennzeichen.',
     invalidVariant: 'Die Variantendaten sind ungültig. Prüfe Name, URL-Name und Einstellungen.',
     recipeNotFound:
       'Dieses Rezept existiert nicht mehr oder ist in diesem Kochbuch nicht verfügbar.',

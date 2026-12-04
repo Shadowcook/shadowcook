@@ -1,5 +1,5 @@
 import type { Translation } from '../../../i18n';
-import { localizedUnitSymbol } from '../../../i18n/unit-localization.ts';
+import { ingredientAmountText } from '../model/recipe-presentation.ts';
 import type { Category, IngredientUsage, RecipeDetail, RecipeStep } from '../model/types';
 
 interface JsonLdPersonOrOrganization {
@@ -64,22 +64,9 @@ export function recipeJsonLd(
 }
 
 export function recipeIngredientText(ingredient: IngredientUsage, text: Translation): string {
-  const amount: string | null = formatAmount(ingredient.amount);
-  const unit: string | null =
-    ingredient.unit_symbol === null
-      ? null
-      : localizedUnitSymbol(text, ingredient.unit_translations, ingredient.unit_symbol);
-  const name: string = ingredient.ingredient_name;
-  const parts: string[] = [amount, unit, name].filter(
-    (value: string | null): value is string => value !== null && value.length > 0,
-  );
-  if (ingredient.note !== null && ingredient.note.length > 0) parts.push(ingredient.note);
-  return parts.join(' ');
-}
-
-function formatAmount(amount: string | null): string | null {
-  if (amount === null || !amount.includes('.')) return amount;
-  return amount.replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
+  return [ingredientAmountText(ingredient, text), ingredient.ingredient_name, ingredient.note]
+    .filter((value: string | null): value is string => value !== null && value.length > 0)
+    .join(' ');
 }
 
 // Every special kind can carry authored execution guidance. Keep that guidance on

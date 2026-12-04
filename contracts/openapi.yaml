@@ -9610,11 +9610,22 @@ components:
                                 'type': 'object',
                                 'additionalProperties': false,
                                 'required':
-                                  ['name', 'amount', 'unit', 'note', 'special_kind', 'optional'],
+                                  [
+                                    'name',
+                                    'amount',
+                                    'amount_max',
+                                    'amount_text',
+                                    'unit',
+                                    'note',
+                                    'special_kind',
+                                    'optional',
+                                  ],
                                 'properties':
                                   {
                                     'name': { 'type': ['string', 'null'] },
                                     'amount': { 'type': ['string', 'null'] },
+                                    'amount_max': { 'type': ['string', 'null'] },
+                                    'amount_text': { 'type': ['string', 'null'] },
                                     'unit': { 'type': ['string', 'null'] },
                                     'note': { 'type': ['string', 'null'] },
                                     'special_kind':
@@ -10317,6 +10328,8 @@ components:
                     [
                       sort_order,
                       amount,
+                      amount_max,
+                      amount_text,
                       unit_symbol,
                       ingredient_name,
                       special_kind,
@@ -10326,6 +10339,8 @@ components:
                   properties:
                     sort_order: { type: integer }
                     amount: { type: [string, 'null'] }
+                    amount_max: { type: [string, 'null'], description: Inclusive upper bound. }
+                    amount_text: { type: [string, 'null'], description: Authored quantity text. }
                     unit_symbol: { type: [string, 'null'] }
                     ingredient_name: { type: [string, 'null'] }
                     special_kind:
@@ -10417,6 +10432,8 @@ components:
                       usageKey,
                       ingredientName,
                       amount,
+                      amountMax,
+                      amountText,
                       unitSymbol,
                       specialKind,
                       note,
@@ -10427,6 +10444,8 @@ components:
                     usageKey: { type: string, format: uuid }
                     ingredientName: { type: [string, 'null'] }
                     amount: { type: [string, 'null'] }
+                    amountMax: { type: [string, 'null'], description: Inclusive upper bound. }
+                    amountText: { type: [string, 'null'], description: Authored quantity text. }
                     unitSymbol: { type: [string, 'null'] }
                     specialKind:
                       {
@@ -10721,6 +10740,8 @@ components:
           special_kind,
           unit_public_id,
           amount,
+          amount_max,
+          amount_text,
           is_optional,
           note,
           sort_order,
@@ -10738,6 +10759,12 @@ components:
             enum: [NO_ICON, REMOVE, ADD, INFO, IMPORTANT, COOK, COOL, HEAT, WAIT, WORK_STEP, null],
           }
         unit_public_id: { type: [string, 'null'], format: uuid }
+        amount_max:
+          type: [string, 'null']
+          description: Inclusive upper bound of a quantity range.
+        amount_text:
+          type: [string, 'null']
+          description: Authored quantity text when no numeric amount is stored.
         amount:
           {
             type: [string, 'null'],
@@ -11319,6 +11346,8 @@ components:
           textOverride,
           specialKind,
           amount,
+          amountMax,
+          amountText,
           unitSymbol,
           note,
           isOptional,
@@ -11329,6 +11358,12 @@ components:
         ingredientName: { type: [string, 'null'] }
         textOverride: { type: [string, 'null'] }
         specialKind: { type: [string, 'null'] }
+        amountMax:
+          type: [string, 'null']
+          description: Inclusive upper bound of a quantity range.
+        amountText:
+          type: [string, 'null']
+          description: Authored quantity text when no numeric amount is stored.
         amount: { type: [string, 'null'] }
         unitSymbol: { type: [string, 'null'] }
         note: { type: [string, 'null'] }
@@ -11828,6 +11863,8 @@ components:
         [
           sort_order,
           amount,
+          amount_max,
+          amount_text,
           unit_public_id,
           unit_symbol,
           unit_localization_key,
@@ -11843,6 +11880,12 @@ components:
         sort_order:
           type: integer
           minimum: 0
+        amount_max:
+          type: [string, 'null']
+          description: Inclusive upper bound of a quantity range.
+        amount_text:
+          type: [string, 'null']
+          description: Authored quantity text when no numeric amount is stored.
         amount:
           type: [string, 'null']
         unit_public_id:
@@ -11914,6 +11957,8 @@ components:
           textOverride,
           specialKind,
           amount,
+          amountMax,
+          amountText,
           unitPublicId,
           note,
           isOptional,
@@ -11928,6 +11973,12 @@ components:
         specialKind:
           type: [string, 'null']
           enum: [NO_ICON, REMOVE, ADD, INFO, IMPORTANT, COOK, COOL, HEAT, WAIT, WORK_STEP, null]
+        amountMax:
+          type: [string, 'null']
+          description: Inclusive upper bound of a quantity range.
+        amountText:
+          type: [string, 'null']
+          description: Authored quantity text when no numeric amount is stored.
         amount: { type: [string, 'null'] }
         unitPublicId: { type: [string, 'null'], format: uuid }
         note: { type: [string, 'null'] }
@@ -11944,7 +11995,15 @@ components:
           type: string
           enum: [NO_ICON, REMOVE, ADD, INFO, IMPORTANT, COOK, COOL, HEAT, WAIT, WORK_STEP]
           description: When supplied, textOverride, amount, unitPublicId, and isOptional are ignored.
-        amount: { type: string, pattern: '^\\d+(?:\\.\\d+)?$' }
+        amount:
+          type: string
+          description: >-
+            Trimmed input for the quantity field. Blank input clears the quantity.
+            A non-negative decimal or ascending range accepts a point or comma at each endpoint,
+            with up to 12 integer and 12 fractional digits and no grouping separators.
+            Ranges use a hyphen, en dash or em dash. Other authored text is preserved.
+            Malformed numeric input is rejected.
+          examples: ['0.5', '1,5 - 2', '2.25 - 3,5', 'nach Geschmack']
         unitPublicId: { type: string, format: uuid }
         note: { type: string }
         isOptional: { type: boolean }

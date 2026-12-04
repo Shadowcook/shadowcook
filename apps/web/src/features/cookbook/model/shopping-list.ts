@@ -1,3 +1,4 @@
+import { formatIngredientAmount } from './ingredient-amount.ts';
 import type { Translation } from '../../../i18n';
 import { localizedUnitSymbol } from '../../../i18n/unit-localization.ts';
 import type { UnitTranslations } from '../../../i18n/unit-localization';
@@ -11,6 +12,8 @@ export interface ShoppingListItem {
 
 export interface AggregatedAmount {
   amount: string | null;
+  amountMax: string | null;
+  amountTexts: Set<string>;
   unitSymbol: string | null;
   unitTranslations: UnitTranslations;
 }
@@ -35,8 +38,17 @@ export function aggregateShoppingList(recipe: RecipeDetail): ShoppingListItem[] 
 
       const unitKey: string = ingredient.unit_public_id ?? 'without-unit';
       const current: AggregatedAmount | undefined = item.amountsByUnit.get(unitKey);
+      const minimum: string | null = combineAmounts(current?.amount ?? null, ingredient.amount);
+      const maximum: string | null = combineAmounts(
+        current?.amountMax ?? current?.amount ?? null,
+        ingredient.amount_max ?? ingredient.amount,
+      );
+      const amountTexts: Set<string> = current?.amountTexts ?? new Set<string>();
+      if (ingredient.amount_text) amountTexts.add(ingredient.amount_text);
       item.amountsByUnit.set(unitKey, {
-        amount: combineAmounts(current?.amount ?? null, ingredient.amount),
+        amount: minimum,
+        amountMax: maximum === minimum ? null : maximum,
+        amountTexts,
         unitSymbol: ingredient.unit_symbol,
         unitTranslations: ingredient.unit_translations,
       });
@@ -50,13 +62,21 @@ export function aggregateShoppingList(recipe: RecipeDetail): ShoppingListItem[] 
 }
 
 export function formatShoppingListAmount(amount: AggregatedAmount, text: Translation): string {
-  if (amount.amount === null) return '';
-  const displayAmount: string = amount.amount.replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
+  const displayAmount: string = formatIngredientAmount(
+    amount.amount,
+    amount.amountMax,
+    null,
+    text.locale,
+  );
   const unit: string | null =
     amount.unitSymbol === null
       ? null
       : localizedUnitSymbol(text, amount.unitTranslations, amount.unitSymbol);
-  return unit === null ? displayAmount : `${displayAmount} ${unit}`;
+  const quantities: string[] = [...amount.amountTexts];
+  if (displayAmount !== '') quantities.unshift(displayAmount);
+  return quantities
+    .map((value: string): string => (unit === null ? value : `${value} ${unit}`))
+    .join(', ');
 }
 
 function shoppingListIngredientKey(ingredientPublicId: string, isOptional: boolean): string {

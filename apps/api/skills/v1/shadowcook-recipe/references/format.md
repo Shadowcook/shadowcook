@@ -33,18 +33,18 @@ leaves category selection to an import review. Publication requires a category.
 Each step has `key`, non-blank `instruction` and an `entries` array, which may be empty.
 Keep instruction line breaks. Array order is the canonical step and entry order.
 
-| `kind`       | Required fields besides `key` and `kind` | Optional fields                                    |
-| ------------ | ---------------------------------------- | -------------------------------------------------- |
-| `ingredient` | `ingredientKey`                          | `alias`, `amount`, `unitKey`, `isOptional`, `note` |
-| `text`       | `text`                                   | `amount`, `unitKey`, `isOptional`, `note`          |
-| `special`    | `specialKind`                            | `note`                                             |
+| `kind`       | Required fields besides `key` and `kind` | Optional fields                                                               |
+| ------------ | ---------------------------------------- | ----------------------------------------------------------------------------- |
+| `ingredient` | `ingredientKey`                          | `alias`, `amount`, `amountMax`, `amountText`, `unitKey`, `isOptional`, `note` |
+| `text`       | `text`                                   | `amount`, `amountMax`, `amountText`, `unitKey`, `isOptional`, `note`          |
+| `special`    | `specialKind`                            | `note`                                                                        |
 
 `ingredientKey` must resolve to the document's ingredient catalogue. An `alias`
 must occur in that ingredient's `aliases`; it retains the selected authored name.
 `unitKey` must resolve to the unit catalogue. Omit unknown optional entry fields;
 they do not accept `null`. Missing `isOptional` means false.
 
-Use catalogue entries for real ingredients so future shopping-list aggregation and
+Use catalogue entries for real ingredients so shopping-list aggregation and
 matching retain ingredient identity. Use `text` for prepared components or other
 free-text entries. Use [special entries](icons.md) for action/information pictograms.
 Special entries cannot contain an ingredient, text, amount, unit or optional flag.
@@ -111,9 +111,9 @@ an entry, state it once in prose and do not add a duplicate entry.
   "key": "chill-chicken",
   "instruction": "Das gesalzene Hähnchen abdecken und im Kühlschrank ruhen lassen, damit das Salz einziehen kann.",
   "entries": [
-    {"key": "chicken-prepared", "kind": "text", "text": "Gesalzenes Hähnchen"},
-    {"key": "chicken-chill", "kind": "special", "specialKind": "COOL", "note": "4 °C"},
-    {"key": "chicken-wait", "kind": "special", "specialKind": "WAIT", "note": "30 min"}
+    { "key": "chicken-prepared", "kind": "text", "text": "Gesalzenes Hähnchen" },
+    { "key": "chicken-chill", "kind": "special", "specialKind": "COOL", "note": "4 °C" },
+    { "key": "chicken-wait", "kind": "special", "specialKind": "WAIT", "note": "30 min" }
   ]
 }
 ```
@@ -127,10 +127,14 @@ Kühlschrank durchziehen lassen.", **not** "Mindestens 12 Stunden gekühlt
 durchziehen lassen." A sensible sensory goal ("bis die Oberfläche goldbraun ist")
 does not duplicate a technical setting such as a burner level or cooking time.
 
-Amounts are non-negative decimal strings such as `"2"` and `"0.5"`, with at most
-12 integer digits and 12 fractional digits. Use a decimal point, no grouping separator,
-fraction syntax, unit suffix or exponent. Avoid unnecessary trailing zeroes.
-Structured `amount` and `unitKey` are authoritative. An entry's `note` must not
+Numeric amounts are non-negative decimal strings such as `"2"` and `"0.5"`, with
+at most 12 integer digits and 12 fractional digits. Use a decimal point and omit
+grouping separators, fraction syntax, unit suffixes and exponents. Avoid trailing
+fractional zeroes. A range uses `"amount": "1.5", "amountMax": "2"` for its
+inclusive bounds. The upper bound must be at least the lower bound. Keep the
+chosen unit in `unitKey`. A qualitative amount such as `"amountText": "nach Geschmack"`
+uses only the text field. An unknown quantity omits all three fields.
+The quantity fields and `unitKey` are authoritative. An entry's `note` must not
 contradict, repeat or weaken its structured quantity. Do not add a second amount
 or range in the same unit, or use "approximately" / "ca." to make a supplied exact
 amount approximate. For `amount: "12"`, `unitKey: "g"` and cocoa, the note
@@ -140,10 +144,7 @@ Compatible preparation details and clearly labelled approximate equivalents in
 another unit, such as "ca. 4 Stück, Größe L" beside a fixed weight of egg yolk,
 may supplement the structured quantity; the structured weight remains authoritative.
 Avoid redundant equivalents when they are not needed: each additional value can
-become outdated when editing the recipe. If only a range or "to taste" is known,
-omit `amount` and put that information in the note rather than inventing an exact
-amount. Include the unit with a range in the note and omit `unitKey` when the
-complete quantity is expressed there.
+become outdated when editing the recipe.
 
 ## Units and matching
 
@@ -228,8 +229,8 @@ After schema validation, check:
 6. Entry text and notes contain only compact technical data. Instructions contain
    all prose and complete warnings, including any dedicated warning steps.
 7. Notes agree with structured quantities and do not repeat or weaken them with
-   competing amounts, ranges or approximation qualifiers. A range-only quantity
-   has no invented exact `amount`.
+   competing amounts, ranges or approximation qualifiers. Ranges have two ordered
+   decimal bounds. Qualitative quantities use `amountText`.
 8. Distinct passive phases have their own steps; steps that refer to prepared
    components use `text` entries without re-counting original ingredients.
 9. Technical values represented in entries are not duplicated in any related prose

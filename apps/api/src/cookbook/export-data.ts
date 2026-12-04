@@ -143,7 +143,7 @@ export async function loadCookbookExport(pool: Pool, tenantId: string): Promise<
       `SELECT revision.public_id AS revision_public_id, step.step_key, usage.usage_key,
         ingredient.public_id AS ingredient_public_id, alias.public_id AS ingredient_alias_public_id,
         usage.text_override, usage.special_kind, unit.public_id AS unit_public_id,
-        usage.amount::text, usage.is_optional, usage.note, usage.sort_order
+        usage.amount::text, usage.amount_max::text, usage.amount_text, usage.is_optional, usage.note, usage.sort_order
        FROM ingredient_usage AS usage
        INNER JOIN recipe_step AS step ON step.id = usage.recipe_step_id
        INNER JOIN recipe_revision AS revision ON revision.id = step.recipe_revision_id

@@ -1,5 +1,9 @@
 # Shadowcook 2.0 implementation progress
 
+### Ingredient quantities
+
+- The recipe editor accepts exact quantities, ranges, and authored text in one field. Point and comma work at either endpoint, readers and PDFs use the UI locale, and the shopping list adds both bounds exactly and shows qualitative quantities. The recipe import format and cookbook export carry the same quantity data (architecture: [Cookbook navigation, reading, and editing](ARCHITECTURE.md#cookbook-navigation-reading-and-editing) and [Public recipe authoring skill](ARCHITECTURE.md#public-recipe-authoring-skill)).
+
 ### Administrative audit retention settings
 
 - Added a deep-linked EN/DE retention settings form at `/admin/settings/audit` and session-only policy read/update endpoints. The existing 1–3,650-day policy applies to events and public report notices at the next cleanup; general audit analysis still requires database access. Production maintenance instructions use Docker Compose containers (architecture: [Administrative audit infrastructure](ARCHITECTURE.md#administrative-audit-infrastructure)).

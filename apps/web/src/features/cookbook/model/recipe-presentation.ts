@@ -1,12 +1,15 @@
+import { formatIngredientAmount } from './ingredient-amount.ts';
 import type { Translation } from '../../../i18n/types.ts';
 import { localizedUnitSymbol } from '../../../i18n/unit-localization.ts';
 import type { IngredientUsage } from './types.ts';
 
 export function ingredientAmountText(ingredient: IngredientUsage, text: Translation): string {
-  const amount: string | null =
-    ingredient.amount === null
-      ? null
-      : ingredient.amount.replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
+  const amount: string = formatIngredientAmount(
+    ingredient.amount,
+    ingredient.amount_max,
+    ingredient.amount_text,
+    text.locale,
+  );
   const unit: string | null =
     ingredient.unit_symbol === null
       ? null
