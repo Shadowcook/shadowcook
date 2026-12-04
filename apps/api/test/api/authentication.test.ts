@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import type { TestContext } from 'node:test';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { estimatePasswordEntropy } from '../../src/auth/password.js';
 import { hashSessionToken } from '../../src/auth/session.js';
@@ -372,7 +373,7 @@ test('cookbook URL preview reports a normalized available and unavailable slug',
     url: '/account/cookbook-slug-preview?cookbookName=My%20Preview',
   });
   assert.equal(available.statusCode, 200);
-  assert.deepEqual(available.json(), { slug: 'my-preview', available: true });
+  assert.deepEqual(available.json(), { slug: 'my-preview', available: true, blocked: false });
 
   await database.pool.query(
     "INSERT INTO tenant (display_name, slug) VALUES ('Taken', 'my-preview')",
@@ -382,7 +383,40 @@ test('cookbook URL preview reports a normalized available and unavailable slug',
     url: '/account/cookbook-slug-preview?cookbookName=My%20Preview',
   });
   assert.equal(unavailable.statusCode, 200);
-  assert.deepEqual(unavailable.json(), { slug: 'my-preview', available: false });
+  assert.deepEqual(unavailable.json(), { slug: 'my-preview', available: false, blocked: false });
+});
+
+test('registration publishes its entropy threshold and rejects a weak password in development', async (context: TestContext): Promise<void> => {
+  const previousEnvironment: string | undefined = process.env.NODE_ENV;
+  context.after((): void => {
+    if (previousEnvironment === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousEnvironment;
+  });
+  process.env.NODE_ENV = 'development';
+
+  const config: LightMyRequestResponse = await api.inject({
+    method: 'GET',
+    url: '/registration/config',
+  });
+  assert.equal(config.statusCode, 200);
+  assert.equal(config.json<{ minimumPasswordEntropy: number }>().minimumPasswordEntropy, 60);
+
+  const registration: LightMyRequestResponse = await api.inject({
+    method: 'POST',
+    url: '/registration',
+    payload: {
+      firstName: 'Test',
+      lastName: 'Cook',
+      displayName: 'Test Cook',
+      email: 'weak-registration@example.test',
+      password: 'X9!mQ',
+      tenantName: null,
+      turnstileToken: '',
+      website: '',
+    },
+  });
+  assert.equal(registration.statusCode, 400);
+  assert.equal(registration.json<{ code: string }>().code, 'INVALID_PASSWORD');
 });
 
 test('password changes verify the current password and configured entropy before replacing credentials', async (): Promise<void> => {

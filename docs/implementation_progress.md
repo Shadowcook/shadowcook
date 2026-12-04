@@ -313,6 +313,8 @@ Implemented capabilities are documented in [ARCHITECTURE.md](ARCHITECTURE.md). U
 
 - Registration uses localized inbox and welcome views with state-specific headings. Email verification signs in the originating browser using credential-bound HttpOnly browser proof and a fresh session committed atomically with account creation; other browsers retain explicit login. Success continues to the new cookbook or cookbook settings and refreshes the session header (architecture: [Registration and account settings](ARCHITECTURE.md#registration-and-account-settings)).
 
+- Public registration shows localized messages beside invalid fields and summarizes outstanding requirements above the disabled submit button. It shows the configured password entropy threshold and checks the optional cookbook URL before submission. Failed submissions retain entered values and display localized feedback (architecture: [Registration and account settings](ARCHITECTURE.md#registration-and-account-settings)).
+
 ### Asynchronous administrative email recovery
 
 - [Destructive operations and account recovery](ARCHITECTURE.md#destructive-operations-and-account-recovery): administrator issuance now sends a one-hour recipient confirmation link. Completion runs independently of operator sessions, atomically changes the email, revokes access and records recipient confirmation. Localized dialogs, public confirmation page, additive migration and OpenAPI replace the token-relay workflow.
