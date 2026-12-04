@@ -26,7 +26,7 @@ export function cookbookPath(
   tenantSlug: string,
   categories: readonly Category[],
   categoryId: string | null,
-  recipe: Recipe | null,
+  recipe: Pick<Recipe, 'slug'> | null,
   variantSlug: string | null = null,
 ): string {
   const segments: string[] | null =

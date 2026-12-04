@@ -191,6 +191,8 @@ Implemented capabilities are documented in [ARCHITECTURE.md](ARCHITECTURE.md). U
 
 ### Recipe authoring, revisions, and variants
 
+- Published recipe details expose the active variant as a single Schema.org `Recipe` in server-rendered HTML and keep it synchronized with dropdown and browser history navigation. Visible variants have deep links, and recipes with a cover include its absolute image URL in the markup (architecture: [Cookbook navigation, reading, and editing](ARCHITECTURE.md#cookbook-navigation-reading-and-editing)).
+
 - Recipe and shared-recipe views and PDFs display localized contributor names after preparation instructions. A BETA-2 migration adds normalized revision/principal memberships and backfills known creators. Draft content writes record all editors transactionally; published and archived history supplies deduplicated current display names. Draft-only and discarded work is excluded from reader credits. OpenAPI, portable ZIP revision metadata, and development-content seed exports include contributor data (architecture: [Cookbook navigation, reading, and editing](ARCHITECTURE.md#cookbook-navigation-reading-and-editing)).
 
 - Published recipe and shared-recipe views provide an icon-only PDF download beside the ellipsis action menu, with a localized tooltip and accessible name, for the selected variant. Browser-generated A4 PDFs include recipe content, aggregated shopping lists, ingredients beside preparation steps, resolved recipe-reference links, embedded fonts, automatic pagination, and localized labels and page numbers. PDF generation loads on demand and reports failures through the shared application dialog (architecture: [Cookbook navigation, reading, and editing](ARCHITECTURE.md#cookbook-navigation-reading-and-editing)).
