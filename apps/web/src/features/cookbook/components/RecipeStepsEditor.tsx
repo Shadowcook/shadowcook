@@ -1,6 +1,6 @@
 import { formatIngredientAmount } from '../model/ingredient-amount';
-import { useEffect, useRef, useState } from 'react';
-import type { ChangeEvent, JSX, MouseEvent, RefObject } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { ChangeEvent, JSX, MouseEvent, Ref, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Translation } from '../../../i18n';
 import { localizedUnitSymbol, type UnitTranslations } from '../../../i18n/unit-localization';
@@ -69,6 +69,7 @@ interface LinkedRecipe {
   title: string;
 }
 interface RecipeStepsEditorProperties {
+  ref: Ref<RecipeStepsEditorHandle>;
   tenantSlug: string;
   recipePublicId: string;
   text: Translation;
@@ -77,6 +78,11 @@ interface RecipeStepsEditorProperties {
   actionsContainer: HTMLDivElement | null;
   isBusy: boolean;
   onBusyChanged: (isBusy: boolean) => void;
+  onPendingChanges: (hasChanges: boolean) => void;
+}
+
+export interface RecipeStepsEditorHandle {
+  saveChanges: () => Promise<void>;
 }
 const emptyUsage: Usage = {
   ingredientPublicId: '',
@@ -93,6 +99,7 @@ const emptyUsage: Usage = {
 
 export default function RecipeStepsEditor(properties: RecipeStepsEditorProperties): JSX.Element {
   const [steps, setSteps] = useState<Step[]>([]);
+  const savedStepsState: RefObject<Step[] | null> = useRef<Step[] | null>(null);
   const instructionRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
   const [units, setUnits] = useState<Unit[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -133,34 +140,34 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
       stepIdsByKey.current = new Map(
         loadedSteps.map((step): [string, string] => [step.stepKey, step.id]),
       );
-      setSteps(
-        loadedSteps.map((step): Step => ({
-          id: step.id,
-          instruction: step.instruction,
-          ingredients: Array.isArray(step.ingredients)
-            ? step.ingredients.map((usage: LoadedUsage): Usage => ({
-                ...emptyUsage,
-                ...usage,
-                ingredientPublicId: usage.ingredientPublicId ?? '',
-                ingredientAliasPublicId: usage.ingredientAliasPublicId ?? '',
-                ingredientName: usage.ingredientName ?? '',
-                textOverride: usage.textOverride ?? '',
-                specialKind: usage.specialKind ?? '',
-                amount: formatIngredientAmount(
-                  usage.amount,
-                  usage.amountMax,
-                  usage.amountText,
-                  properties.text.locale,
-                ),
-                unitPublicId: usage.unitPublicId ?? '',
-                note: usage.note ?? '',
-                isFreeTextMode:
-                  (usage.textOverride ?? '').trim().length > 0 &&
-                  (usage.specialKind ?? '').length === 0,
-              }))
-            : [],
-        })),
-      );
+      const loaded: Step[] = loadedSteps.map((step): Step => ({
+        id: step.id,
+        instruction: step.instruction,
+        ingredients: Array.isArray(step.ingredients)
+          ? step.ingredients.map((usage: LoadedUsage): Usage => ({
+              ...emptyUsage,
+              ...usage,
+              ingredientPublicId: usage.ingredientPublicId ?? '',
+              ingredientAliasPublicId: usage.ingredientAliasPublicId ?? '',
+              ingredientName: usage.ingredientName ?? '',
+              textOverride: usage.textOverride ?? '',
+              specialKind: usage.specialKind ?? '',
+              amount: formatIngredientAmount(
+                usage.amount,
+                usage.amountMax,
+                usage.amountText,
+                properties.text.locale,
+              ),
+              unitPublicId: usage.unitPublicId ?? '',
+              note: usage.note ?? '',
+              isFreeTextMode:
+                (usage.textOverride ?? '').trim().length > 0 &&
+                (usage.specialKind ?? '').length === 0,
+            }))
+          : [],
+      }));
+      savedStepsState.current = loaded;
+      setSteps(loaded);
       setUnits(loadedUnits);
       try {
         const variantResponse: { variants: DraftVariant[] } = await request<{
@@ -179,6 +186,13 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
   useEffect((): void => {
     void loadEditor();
   }, [base, properties.tenantSlug, properties.text.errors.requestFailed]);
+  const hasChanges: boolean =
+    (savedStepsState.current !== null && steps !== savedStepsState.current) ||
+    changedMembershipIds.current.size > 0;
+  const { onPendingChanges } = properties;
+  useEffect((): void => {
+    onPendingChanges(hasChanges);
+  }, [hasChanges, onPendingChanges]);
   useEffect((): (() => void) | undefined => {
     if (properties.variantsVersion === 0) return;
     let cancelled: boolean = false;
@@ -300,24 +314,31 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
       ),
     );
   }
+  async function persistSteps(): Promise<void> {
+    await request<void>(`${base}/steps`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ steps: savedSteps() }),
+    });
+    savedStepsState.current = steps;
+    editedStepIds.current.clear();
+    changedMembershipIds.current.clear();
+    await properties.onDraftChanged();
+    await loadEditor();
+  }
+  useImperativeHandle(properties.ref, (): RecipeStepsEditorHandle => ({
+    async saveChanges(): Promise<void> {
+      if (hasChanges) await persistSteps();
+    },
+  }));
   async function save(): Promise<void> {
     if (isLoading || isSaving || properties.isBusy) return;
     setIsSaving(true);
     properties.onBusyChanged(true);
     setMessage('');
     try {
-      await request<void>(`${base}/steps`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          steps: savedSteps(),
-        }),
-      });
-      editedStepIds.current.clear();
-      changedMembershipIds.current.clear();
-      await loadEditor();
+      await persistSteps();
       setMessage(properties.text.recipeEditor.stepsSaved);
-      await properties.onDraftChanged();
     } catch (error: unknown) {
       setErrorMessage(recipeRequestError(error, properties.text));
     } finally {
@@ -348,7 +369,7 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
   }
   if (isLoading) return <p className="empty-state">{properties.text.loading}</p>;
   return (
-    <section className="recipe-steps-editor">
+    <section className="recipe-steps-editor" inert={isSaving || properties.isBusy}>
       <div className="recipe-steps-editor__heading">
         <h2>{properties.text.recipeEditor.steps}</h2>
         <button type="button" onClick={(): void => addStep()}>
