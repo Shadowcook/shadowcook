@@ -20,6 +20,8 @@ status_context="shadowcook/production-snapshot"
 
 # Require an independently enforced, strict status check before making changes.
 # The separate ruleset must have no bypass actors, including the release app.
+# GitHub hides bypass_actors from read-only ruleset callers. An administrator
+# must verify the empty bypass list during setup; do not grant the app admin write.
 rules=$(gh api "repos/${GITHUB_REPOSITORY}/rulesets" --paginate --slurp)
 guard_id=$(jq -er '[.[][] | select(.name == "Production snapshot guard" and .enforcement == "active")] | if length == 1 then .[0].id else error("Missing unique active Production snapshot guard ruleset") end' <<< "$rules")
 guard=$(gh api "repos/${GITHUB_REPOSITORY}/rulesets/${guard_id}")
@@ -27,7 +29,7 @@ jq -e --arg context "$status_context" --argjson app "$RELEASE_APP_ID" '
   .target == "branch" and .enforcement == "active"
   and (.conditions.ref_name.include == ["refs/heads/production"])
   and (.conditions.ref_name.exclude == [])
-  and (has("bypass_actors") and .bypass_actors == [])
+  and (if has("bypass_actors") then .bypass_actors == [] else true end)
   and any(.rules[]; .type == "required_status_checks"
     and .parameters.strict_required_status_checks_policy == true
     and any(.parameters.required_status_checks[]; .context == $context and .integration_id == $app))
