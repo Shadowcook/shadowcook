@@ -1,3 +1,4 @@
+import { publishedRecipeVisibilitySql } from './recipe-read-access.js';
 import { recipeImageSql } from './recipe-image-routes.js';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -545,18 +546,9 @@ export function registerCookbookRoutes(api: FastifyInstance, pool: Pool): void {
         ) AS can_share
       FROM ordinary_recipe AS recipe
       INNER JOIN tenant ON tenant.id = recipe.tenant_id AND recipe.deleted_at IS NULL
-      LEFT JOIN tenant_membership ON tenant_membership.tenant_id = recipe.tenant_id AND tenant_membership.principal_id = $1
       INNER JOIN recipe_revision ON recipe_revision.id = recipe.published_revision_id
       WHERE recipe.public_id = $2 AND tenant.disabled_at IS NULL AND NOT tenant.name_reset_required
-        AND (COALESCE(recipe.visibility_override, tenant.default_recipe_visibility) = 'PUBLIC'
-          OR (COALESCE(recipe.visibility_override, tenant.default_recipe_visibility) = 'MEMBERS_ONLY' AND tenant_membership.principal_id IS NOT NULL)
-          OR (COALESCE(recipe.visibility_override, tenant.default_recipe_visibility) = 'PRIVATE' AND EXISTS (
-            SELECT 1 FROM tenant_membership_role
-            INNER JOIN tenant_role_permission ON tenant_role_permission.tenant_role_id = tenant_membership_role.tenant_role_id
-            WHERE tenant_membership_role.tenant_id = recipe.tenant_id
-              AND tenant_membership_role.principal_id = $1
-              AND tenant_role_permission.permission_code = 'recipe:visibility-update'
-          )))
+        AND ${publishedRecipeVisibilitySql}
     `,
         [principalId, request.params.publicId],
       );

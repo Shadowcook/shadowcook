@@ -12,6 +12,7 @@ import { registerMediaSettingsRoutes } from './admin/media-settings-routes.js';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { registerAuthenticationRoutes } from './auth/routes.js';
+import { registerStickyNoteRoutes } from './cookbook/sticky-note-routes.js';
 import { registerCookbookRoutes } from './cookbook/routes.js';
 import { registerCookbookExportRoutes } from './cookbook/export-routes.js';
 import { registerAdminMailRoutes } from './admin/mail-routes.js';
@@ -88,6 +89,7 @@ export function createApi(
   registerRegistrationSettingsRoutes(api, pool, registrationConfig);
   registerCookbookSlugRoutes(api, pool);
   registerCookbookRoutes(api, pool);
+  registerStickyNoteRoutes(api, pool);
   registerCookbookExportRoutes(api, pool);
   registerCategoryRoutes(api, pool);
   registerRecipeEditorRoutes(api, pool);

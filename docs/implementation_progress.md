@@ -1,5 +1,10 @@
 # Shadowcook 2.0 implementation progress
 
+### Private recipe step notes
+
+- Added one private description note per user and published recipe. The note persists across revisions and variants and uses the same controls and session access rules as step notes (architecture: [Private sticky notes](ARCHITECTURE.md#private-sticky-notes)).
+- Added user-owned Sticky Notes to published recipe steps, with text editing, confirmed deletion, and eight colors. Session-only endpoints enforce current recipe access and keep notes out of recipe exports. The step foreign key cascades on deletion (architecture: [Private sticky notes](ARCHITECTURE.md#private-sticky-notes)).
+
 ### Ingredient quantities
 
 - The recipe editor accepts exact quantities, ranges, and authored text in one field. Point and comma work at either endpoint, readers and PDFs use the UI locale, and the shopping list adds both bounds exactly and shows qualitative quantities. The recipe import format and cookbook export carry the same quantity data (architecture: [Cookbook navigation, reading, and editing](ARCHITECTURE.md#cookbook-navigation-reading-and-editing) and [Public recipe authoring skill](ARCHITECTURE.md#public-recipe-authoring-skill)).

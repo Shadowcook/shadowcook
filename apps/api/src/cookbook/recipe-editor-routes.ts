@@ -1,3 +1,4 @@
+import { activeRecipeShareLinkSql } from './recipe-read-access.js';
 import { parseIngredientAmount, type IngredientAmount } from './ingredient-amount.js';
 import { registerRecipeTrashRoutes } from './recipe-trash-routes.js';
 import { pruneRecipeImageHistory } from './recipe-image-retention.js';
@@ -483,12 +484,11 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
         tenant.display_name AS cookbook_name, revision.version, ${recipeFactsSql('revision')},
         ${recipeCreatorDisplayNameSql()} AS creator_display_name,
         ${recipeContributorsSql()} AS contributors
-       FROM recipe_share_link
-       INNER JOIN ordinary_recipe AS recipe ON recipe.id = recipe_share_link.recipe_id
+       FROM ordinary_recipe AS recipe
        INNER JOIN tenant ON tenant.id = recipe.tenant_id
        INNER JOIN recipe_revision AS revision ON revision.id = recipe.published_revision_id
-       WHERE tenant.disabled_at IS NULL AND NOT tenant.name_reset_required AND recipe.deleted_at IS NULL AND recipe_share_link.token_hash = $1 AND recipe_share_link.revoked_at IS NULL
-         AND (recipe_share_link.expires_at IS NULL OR recipe_share_link.expires_at > now())`,
+       WHERE tenant.disabled_at IS NULL AND NOT tenant.name_reset_required AND recipe.deleted_at IS NULL
+         AND ${activeRecipeShareLinkSql('$1')}`,
       [tokenHash(token)],
     );
     const recipe = result.rows[0];
