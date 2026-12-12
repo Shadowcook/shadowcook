@@ -33,7 +33,7 @@ legacy_environment="${test_directory}/.env.legacy-clone"
 printf "SOURCE_DATABASE_URL='%s'\nTARGET_DATABASE_URL='%s'\n" "${legacy_source_url}" "${legacy_target_url}" > "${legacy_environment}"
 run_legacy_clone() {
   printf '%s\n' abc | TMPDIR="${test_directory}" bash "${repository_root}/scripts/clone-database.sh" \
-    --env-file "${legacy_environment}" --execute --admin-password-stdin
+    --env-file "${legacy_environment}" --execute --confirm-target clone_legacy_target --admin-password-stdin
 }
 assert_same_legacy_schema() {
   for database_name in clone_legacy_source clone_legacy_target; do
