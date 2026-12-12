@@ -107,6 +107,7 @@ function harness(request: (path: string, options?: RequestInit) => Promise<unkno
     if (id === 'react-dom') return { createPortal: (node: unknown): unknown => node };
     if (id.endsWith('/api/client')) return { request };
     if (id.endsWith('/browser/uuid')) return { createBrowserUuid: (): string => 'new-step' };
+    if (id === './useRecipeDrag') return { useRecipeDrag: () => ({ target: null }) };
     if (id.endsWith('/step-variants'))
       return { refreshStepVariants, setStepVariant, stepVariantKeys };
     return { default: id, recipeRequestError: (): string => 'request failed' };

@@ -93,6 +93,10 @@ Implemented capabilities are documented in [ARCHITECTURE.md](ARCHITECTURE.md). U
 
 ## Completed architecture features
 
+### Recipe step and ingredient ordering
+
+- Drag handles reorder recipe steps and move ingredients within and across steps. A destination picker provides the same moves through keyboard and tap input. The existing step save persists the resulting order and assignments (architecture: [Recipe editor](ARCHITECTURE.md#recipe-editor)).
+
 ### Public recipe authoring skill
 
 - Public versioned skill, Draft-07 recipe JSON schema, format and icon guides, simple and variant examples, and a Python structural/semantic validator are exposed through the API and included in the downloadable skill ZIP (architecture: [Public recipe authoring skill](ARCHITECTURE.md#public-recipe-authoring-skill)).
