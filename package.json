@@ -1,6 +1,6 @@
 {
   "name": "shadowcook",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "packageManager": "pnpm@11.24.0",
   "scripts": {
@@ -26,9 +26,11 @@
     "backup:db": "bash scripts/backup-database.sh",
     "restore:db": "bash scripts/restore-database.sh",
     "clone:db": "bash scripts/clone-database.sh",
-    "test:db-clone": "bash scripts/test-database-clone.sh"
+    "test:db-clone": "bash scripts/test-database-clone.sh",
+    "test:deployment-db-clone": "bash scripts/test-deployment-database-clone.sh"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "prettier": "^3.9.8",
     "prettier-plugin-astro": "^0.14.1"
   }

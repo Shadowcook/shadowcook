@@ -7,9 +7,15 @@ import type { Locale, Translation } from '../../../i18n';
 import { buildCommit } from '../../../lib/server/build-info';
 import { loadHeadBarSession } from '../../../lib/server/head-bar-session';
 import CookbookScreen from '../CookbookScreen';
-import type { CookbookResponse, Recipe, RecipeDetail } from '../model/types';
+import type { CookbookResponse, RecipeDetail } from '../model/types';
 import { recipePageCookbook } from './recipe-page-cookbook';
-import { recipeJsonLd } from './recipe-structured-data';
+import {
+  recipeCanonicalId,
+  recipeJsonLdId,
+  recipePageJsonLd,
+  serializeRecipeJsonLd,
+} from '../model/recipe-structured-data';
+import type { RecipeJsonLd } from '../model/recipe-structured-data';
 import '../../../styles/global.css';
 import '../../../styles/cookbook.css';
 
@@ -24,27 +30,14 @@ const { cookbook, categoryId, locale, recipe } = Astro.props;
 const text: Translation = translations[locale];
 const deployedBuildCommit: string | undefined = buildCommit();
 const headBarSession = await loadHeadBarSession(Astro.request.headers.get('cookie'));
-const cookbookName: string = cookbook.tenant?.display_name ?? text.dashboard.cookbook;
-const canonicalUrl: string = `${Astro.url.origin}${Astro.url.pathname}`;
-const tenantSlug: string =
-  Astro.url.pathname.split('/').filter((segment: string): boolean => segment.length > 0)[0] ?? '';
-const categoryIds: string[] = recipeCategories(cookbook, recipe.public_id);
-const structuredData = recipeJsonLd(
+const tenantSlug: string = decodeURIComponent(Astro.url.pathname.split('/')[1]!);
+const structuredData: RecipeJsonLd = recipePageJsonLd(
   recipe,
-  cookbook.categories,
-  categoryIds,
-  cookbookName,
-  canonicalUrl,
+  cookbook,
+  tenantSlug,
+  Astro.url.origin,
   text,
 );
-const structuredDataJson: string = JSON.stringify(structuredData).replace(/</g, '\\u003c');
-
-function recipeCategories(response: CookbookResponse, publicId: string): string[] {
-  const recipeSummary: Recipe | undefined = response.recipes.find(
-    (candidate: Recipe): boolean => candidate.public_id === publicId,
-  );
-  return recipeSummary?.category_public_ids ?? [];
-}
 ---
 
 <!doctype html>
@@ -54,9 +47,13 @@ function recipeCategories(response: CookbookResponse, publicId: string): string[
     <meta name="viewport" content="width=device-width" />
     <meta name="description" content={recipe.summary ?? text.metadata.description} />
     <Favicon />
-    <link rel="canonical" href={canonicalUrl} />
+    <link id={recipeCanonicalId} rel="canonical" href={structuredData.url} />
     <title>{recipe.title} · {text.metadata.title}</title>
-    <script type="application/ld+json" set:html={structuredDataJson} />
+    <script
+      id={recipeJsonLdId}
+      type="application/ld+json"
+      set:html={serializeRecipeJsonLd(structuredData)}
+    />
   </head>
   <body class="cookbook-page">
     <HeadBar client:load initialSession={headBarSession} locale={locale} />
@@ -66,6 +63,7 @@ function recipeCategories(response: CookbookResponse, publicId: string): string[
         initialCategoryId={categoryId}
         initialCookbook={recipePageCookbook(cookbook, recipe.public_id)}
         initialRecipe={recipe}
+        recipePageOrigin={Astro.url.origin}
         initialTenantSlug={tenantSlug}
         locale={locale}
       />

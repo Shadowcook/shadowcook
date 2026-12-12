@@ -1,7 +1,7 @@
 # Production data for testing
 
-Run the database clone tool from a development checkout. Its script and helpers
-remain under `scripts/`; they are not included in the deployment package.
+This guide covers the development checkout. For Docker deployments, see
+[Clone production data to a test database](../deployments/package/README.md#clone-production-data-to-a-test-database).
 From the repository root, prepare the configuration:
 
 ```bash
@@ -21,21 +21,24 @@ pnpm clone:db --execute
 Use `--env-file /path/to/.env.db-clone` to select a different configuration.
 The first command performs read-only connection, identity, source-extension, and
 target CREATEDB checks.
-It does not simulate replacement or validate every schema dependency.
-With `--execute`, the password is read and validated after the initial read-only
-checks, before exporting data or creating the working database. If `./clone-secret`
-exists in the current working directory, its single non-empty password line is used
-without a prompt (a final newline is optional). The file takes precedence over
+It displays both database identities without credentials. It does not simulate
+replacement or validate every schema dependency. Before using `--execute`,
+back up the target. Optionally pass `--confirm-target DATABASE` to check the
+resolved database name before copying. The password is then read and
+validated before exporting data or creating the working database. Set
+`CLONE_TEST_PASSWORD` in the selected configuration to supply it without a prompt.
+If the setting is absent and `./clone-secret` exists in the current working
+directory, the script uses its single non-empty password line (with an optional
+final newline). The file takes precedence over
 `--admin-password-stdin`. Keep this local file private, for example with
 `chmod 600 clone-secret`; it is ignored by Git.
 
 Otherwise, the script asks twice for a hidden shared test password for all users,
 including `admin@local`. Confirmation mismatches and rejected passwords can be
 retried. Execution requires installed workspace dependencies (Node.js and the API's
-`tsx` runtime). An interactive terminal is required only when neither the file nor
-`--admin-password-stdin` supplies the password. The latter reads one password line
-from standard input without confirmation. Do not put the password in `.env.db-clone`
-or command-line arguments. Clone passwords are exempt from the configured
+`tsx` runtime). An interactive terminal is required for password entry when no
+file supplies the password and `--admin-password-stdin` is absent. The flag reads
+one password line from standard input without confirmation. Clone passwords are exempt from the configured
 minimum-entropy threshold in both source and target, including when the helper
 runs with `NODE_ENV=production`. Non-empty passwords of up to 1024 characters
 are accepted and use the application's scrypt hashing. Regular application

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from 'typescript';
 import type { DraftVariant } from '../../src/features/cookbook/components/RecipeVariantsEditor';
+import type { RecipeStepsEditorHandle } from '../../src/features/cookbook/components/RecipeStepsEditor';
 import { en } from '../../src/i18n/en.ts';
 import {
   refreshStepVariants,
@@ -50,11 +51,14 @@ interface ElementNode {
 interface Harness {
   render(version?: number): ElementNode;
   settle(): Promise<void>;
+  saveChanges(): Promise<void>;
 }
 function harness(request: (path: string, options?: RequestInit) => Promise<unknown>): Harness {
   const values: any[] = [];
   const dependencies: unknown[][] = [];
   const effects: Array<() => void> = [];
+  const editorRef: { current: RecipeStepsEditorHandle | null } = { current: null };
+  const onPendingChanges = (): void => {};
   let cursor: number = 0;
   const require = createRequire(import.meta.url);
   const hooks: object = {
@@ -82,6 +86,12 @@ function harness(request: (path: string, options?: RequestInit) => Promise<unkno
         effects.push(effect);
       dependencies[slot] = next;
     },
+    useImperativeHandle(
+      ref: { current: RecipeStepsEditorHandle | null },
+      create: () => RecipeStepsEditorHandle,
+    ): void {
+      ref.current = create();
+    },
   };
   const source: string = readFileSync(
     new URL('../../src/features/cookbook/components/RecipeStepsEditor.tsx', import.meta.url),
@@ -106,6 +116,7 @@ function harness(request: (path: string, options?: RequestInit) => Promise<unkno
     render(version: number = 0): ElementNode {
       cursor = 0;
       const tree: ElementNode = module.exports.default({
+        ref: editorRef,
         tenantSlug: 'test',
         recipePublicId: 'recipe',
         text: en,
@@ -114,9 +125,14 @@ function harness(request: (path: string, options?: RequestInit) => Promise<unkno
         actionsContainer: {},
         isBusy: false,
         onBusyChanged: (): void => {},
+        onPendingChanges,
       });
       for (const effect of effects.splice(0)) effect();
       return tree;
+    },
+    async saveChanges(): Promise<void> {
+      assert.ok(editorRef.current);
+      await editorRef.current.saveChanges();
     },
     async settle(): Promise<void> {
       for (let index: number = 0; index < 4; index++)
@@ -178,6 +194,34 @@ test('an already mounted steps editor shows newly created variants without losin
     checkboxes(tree).map((node): boolean => node.props.checked),
     [true, false],
   );
+});
+
+test('publication saves pending step instructions and skips unchanged steps', async (): Promise<void> => {
+  const writes: unknown[] = [];
+  const editor: Harness = harness(async (path: string, options?: RequestInit): Promise<unknown> => {
+    if (options?.method === 'PUT') {
+      writes.push(JSON.parse(String(options.body)));
+      return;
+    }
+    if (path.endsWith('/variants')) return { variants: [] };
+    if (path.endsWith('/steps'))
+      return { steps: [{ id: 'step', instruction: 'Original', ingredients: [] }] };
+    return { units: [] };
+  });
+  editor.render();
+  await editor.settle();
+  const tree: ElementNode = editor.render();
+  await editor.saveChanges();
+  assert.equal(writes.length, 0);
+
+  nodes(tree, (node): boolean => node.type === 'textarea')[0].props.onChange({
+    currentTarget: { value: 'Cook', selectionStart: 4 },
+  });
+  editor.render();
+  await editor.saveChanges();
+  editor.render();
+  await editor.saveChanges();
+  assert.deepEqual(writes, [{ steps: [{ id: 'step', instruction: 'Cook', ingredients: [] }] }]);
 });
 
 test('new step defaults to the default variant and saves alternate membership with its instruction', async (): Promise<void> => {

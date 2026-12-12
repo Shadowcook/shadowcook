@@ -66,7 +66,11 @@ export function validatePassword(
   password: string,
   minimumEntropy: number = defaultMinimumPasswordEntropy,
 ): void {
-  if (process.env.NODE_ENV === 'development') return;
+  if (process.env.NODE_ENV !== 'development')
+    validatePasswordRequirements(password, minimumEntropy);
+}
+
+export function validatePasswordRequirements(password: string, minimumEntropy: number): void {
   if (
     !Number.isSafeInteger(minimumEntropy) ||
     minimumEntropy < 1 ||

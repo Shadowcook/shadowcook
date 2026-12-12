@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useId, useState } from 'react';
 import type { ChangeEvent, JSX } from 'react';
 import type { Translation } from '../i18n';
+import { RegistrationFieldError } from './FeedbackSlot';
 
 interface PasswordFieldProperties {
   text: Translation;
@@ -13,6 +14,8 @@ interface PasswordFieldProperties {
   required?: boolean;
   autoFocus?: boolean;
   hint?: string;
+  feedback?: { message?: string; variants: readonly string[] };
+  describedBy?: string;
 }
 
 export default function PasswordField({
@@ -24,8 +27,12 @@ export default function PasswordField({
   required = false,
   autoFocus = false,
   hint,
+  feedback,
+  describedBy,
 }: PasswordFieldProperties): JSX.Element {
+  const error: string | undefined = feedback?.message;
   const inputId: string = useId();
+  const errorId: string = `${inputId}-error`;
   const [isVisible, setIsVisible] = useState<boolean>(false);
   const visibilityLabel: string = isVisible
     ? text.passwordField.hidePassword
@@ -42,6 +49,10 @@ export default function PasswordField({
           autoComplete={autoComplete}
           required={required}
           autoFocus={autoFocus}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={
+            [error ? errorId : undefined, describedBy].filter(Boolean).join(' ') || undefined
+          }
         />
         <button
           className="password-field__toggle"
@@ -55,6 +66,9 @@ export default function PasswordField({
         </button>
       </div>
       {hint === undefined ? null : <span className="field-hint">{hint}</span>}
+      {feedback ? (
+        <RegistrationFieldError id={errorId} message={error} variants={feedback.variants} />
+      ) : null}
     </div>
   );
 }

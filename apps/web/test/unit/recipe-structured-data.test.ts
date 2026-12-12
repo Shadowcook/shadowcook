@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { en } from '../../src/i18n/en.ts';
-import { recipeJsonLd } from '../../src/features/cookbook/server/recipe-structured-data.ts';
+import { recipeJsonLd } from '../../src/features/cookbook/model/recipe-structured-data.ts';
 import {
   recipeSpecialEntries,
   type RecipeSpecialEntry,

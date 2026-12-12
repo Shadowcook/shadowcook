@@ -29,9 +29,21 @@ cp "${repository_root}/deployments/package/upgrade.sh" "${temporary_directory}/$
 cp "${repository_root}/scripts/backup-database.sh" "${temporary_directory}/${package_name}/backup-database.sh"
 cp "${repository_root}/scripts/restore-database.sh" "${temporary_directory}/${package_name}/restore-database.sh"
 cp "${repository_root}/scripts/database-tools.sh" "${temporary_directory}/${package_name}/database-tools.sh"
+cp "${repository_root}/deployments/package/.env.clone.example" "${temporary_directory}/${package_name}/.env.clone.example"
+
+# Bundle the existing API helper so the deployment script works with older API images.
+node "${repository_root}/scripts/bundle-clone-password.mjs" "${temporary_directory}/clone-password.cjs"
+{
+  printf '%s\n\n' '#!/usr/bin/env bash'
+  printf '%s\n' 'write_packaged_clone_helper() {' "  cat <<'SHADOWCOOK_CLONE_PASSWORD_HELPER'"
+  cat "${temporary_directory}/clone-password.cjs"
+  printf '%s\n\n' SHADOWCOOK_CLONE_PASSWORD_HELPER '}'
+  tail -n +2 "${repository_root}/scripts/clone-database.sh"
+} > "${temporary_directory}/${package_name}/clone-database.sh"
 chmod 755 "${temporary_directory}/${package_name}/upgrade.sh"
 chmod 755 "${temporary_directory}/${package_name}/backup-database.sh"
 chmod 755 "${temporary_directory}/${package_name}/restore-database.sh"
+chmod 755 "${temporary_directory}/${package_name}/clone-database.sh"
 
 archive_path="${output_directory}/${package_name}.tar.gz"
 tar -C "${temporary_directory}" -czf "${archive_path}" "${package_name}"

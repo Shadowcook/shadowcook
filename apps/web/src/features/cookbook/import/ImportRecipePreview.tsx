@@ -1,3 +1,4 @@
+import { formatIngredientAmount } from '../model/ingredient-amount';
 import type { JSX } from 'react';
 import type { Translation } from '../../../i18n';
 import SpecialIngredientIcon from '../components/SpecialIngredientIcon';
@@ -25,10 +26,12 @@ export default function ImportRecipePreview({
     document.units.map((entity: ImportEntity): [string, ImportEntity] => [entity.key, entity]),
   );
   function entryName(entry: ImportEntry): string {
-    const amount: string =
-      entry.amount === undefined
-        ? ''
-        : entry.amount.replace(/(\.[0-9]*?)0+$/, '$1').replace(/\.$/, '');
+    const amount: string = formatIngredientAmount(
+      entry.amount,
+      entry.amountMax,
+      entry.amountText,
+      text.locale,
+    );
     return [
       amount,
       entry.unitKey === undefined ? '' : units.get(entry.unitKey)!.symbol,

@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+**/.env.clone
+**/clone-secret
 deployments/package/secrets
 node_modules
 **/node_modules

@@ -4,6 +4,8 @@ import { emptyRecipeMetadata } from '../../src/features/cookbook/model/recipe-me
 const flour: IngredientUsage = {
   sort_order: 0,
   amount: '125.5000',
+  amount_max: null,
+  amount_text: null,
   unit_public_id: 'grams',
   unit_symbol: 'g',
   unit_localization_key: null,

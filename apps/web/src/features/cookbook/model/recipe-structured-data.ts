@@ -1,6 +1,18 @@
 import type { Translation } from '../../../i18n';
-import { localizedUnitSymbol } from '../../../i18n/unit-localization.ts';
-import type { Category, IngredientUsage, RecipeDetail, RecipeStep } from '../model/types';
+import { ingredientAmountText } from './recipe-presentation.ts';
+import { cookbookPath } from './routing.ts';
+import type {
+  Category,
+  CookbookResponse,
+  IngredientUsage,
+  Recipe,
+  RecipeDetail,
+  RecipeStep,
+  RecipeVariant,
+} from './types';
+
+export const recipeJsonLdId: string = 'recipe-json-ld';
+export const recipeCanonicalId: string = 'recipe-canonical';
 
 interface JsonLdPersonOrOrganization {
   '@type': 'Organization';
@@ -20,10 +32,43 @@ export interface RecipeJsonLd {
   name: string;
   url: string;
   author: JsonLdPersonOrOrganization;
+  image?: string;
   description?: string;
   recipeCategory?: string[];
   recipeIngredient: string[];
   recipeInstructions: JsonLdHowToStep[];
+}
+
+export function recipePageJsonLd(
+  recipe: RecipeDetail,
+  cookbook: CookbookResponse,
+  tenantSlug: string,
+  origin: string,
+  text: Translation,
+): RecipeJsonLd {
+  const summary: Recipe | undefined = cookbook.recipes.find(
+    (candidate: Recipe): boolean => candidate.public_id === recipe.public_id,
+  );
+  const path: string = cookbookPath(tenantSlug, [], null, recipe, alternateVariant(recipe)?.slug);
+  return recipeJsonLd(
+    recipe,
+    cookbook.categories,
+    summary?.category_public_ids ?? [],
+    cookbook.tenant?.display_name ?? text.dashboard.cookbook,
+    new URL(path, origin).href,
+    text,
+  );
+}
+
+export function serializeRecipeJsonLd(data: RecipeJsonLd): string {
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
+function alternateVariant(recipe: RecipeDetail): RecipeVariant | undefined {
+  return recipe.variants.find(
+    (variant: RecipeVariant): boolean =>
+      variant.slug === recipe.selectedVariant && !variant.is_default,
+  );
 }
 
 export function recipeJsonLd(
@@ -34,6 +79,7 @@ export function recipeJsonLd(
   url: string,
   text: Translation,
 ): RecipeJsonLd {
+  const variant: RecipeVariant | undefined = alternateVariant(recipe);
   const categoryNames: string[] = categoryIds
     .map(
       (categoryId: string): string | undefined =>
@@ -44,7 +90,7 @@ export function recipeJsonLd(
     '@context': 'https://schema.org',
     '@type': 'Recipe',
     '@id': url,
-    name: recipe.title,
+    name: variant === undefined ? recipe.title : `${recipe.title} (${variant.name})`,
     url,
     author: { '@type': 'Organization', name: cookbookName },
     recipeIngredient: recipe.steps.flatMap((step: { ingredients: IngredientUsage[] }) =>
@@ -58,28 +104,16 @@ export function recipeJsonLd(
       text: recipeStepText(step),
     })),
   };
+  if (recipe.image_url) result.image = new URL(recipe.image_url, url).href;
   if (recipe.summary !== null && recipe.summary.length > 0) result.description = recipe.summary;
   if (categoryNames.length > 0) result.recipeCategory = categoryNames;
   return result;
 }
 
 export function recipeIngredientText(ingredient: IngredientUsage, text: Translation): string {
-  const amount: string | null = formatAmount(ingredient.amount);
-  const unit: string | null =
-    ingredient.unit_symbol === null
-      ? null
-      : localizedUnitSymbol(text, ingredient.unit_translations, ingredient.unit_symbol);
-  const name: string = ingredient.ingredient_name;
-  const parts: string[] = [amount, unit, name].filter(
-    (value: string | null): value is string => value !== null && value.length > 0,
-  );
-  if (ingredient.note !== null && ingredient.note.length > 0) parts.push(ingredient.note);
-  return parts.join(' ');
-}
-
-function formatAmount(amount: string | null): string | null {
-  if (amount === null || !amount.includes('.')) return amount;
-  return amount.replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
+  return [ingredientAmountText(ingredient, text), ingredient.ingredient_name, ingredient.note]
+    .filter((value: string | null): value is string => value !== null && value.length > 0)
+    .join(' ');
 }
 
 // Every special kind can carry authored execution guidance. Keep that guidance on

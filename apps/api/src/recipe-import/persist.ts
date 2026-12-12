@@ -90,8 +90,8 @@ export async function persistImportedRecipe(
         (item): boolean => normalizedName(item.name) === normalizedName(desiredName ?? ''),
       );
       await client.query(
-        `INSERT INTO ingredient_usage (recipe_step_id, usage_key, ingredient_id, ingredient_alias_id, text_override, special_kind, unit_id, amount, is_optional, note, sort_order)
-         VALUES ($1, gen_random_uuid(), $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        `INSERT INTO ingredient_usage (recipe_step_id, usage_key, ingredient_id, ingredient_alias_id, text_override, special_kind, unit_id, amount, amount_max, amount_text, is_optional, note, sort_order)
+         VALUES ($1, gen_random_uuid(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
         [
           stepId,
           ingredient?.id ?? null,
@@ -100,6 +100,8 @@ export async function persistImportedRecipe(
           entry.specialKind ?? null,
           entry.unitKey === undefined ? null : mappings.units.get(entry.unitKey)!.id,
           entry.amount ?? null,
+          entry.amountMax ?? null,
+          entry.amountText?.trim() ?? null,
           entry.isOptional ?? false,
           entry.note ?? null,
           entryOrder,

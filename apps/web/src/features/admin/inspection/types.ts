@@ -62,6 +62,8 @@ export interface InspectionRevision {
     ingredients: {
       name: string | null;
       amount: string | null;
+      amount_max: string | null;
+      amount_text: string | null;
       unit: string | null;
       note: string | null;
       special_kind: string | null;

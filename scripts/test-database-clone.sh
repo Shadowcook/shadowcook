@@ -141,9 +141,10 @@ write_environment() {
   printf "SOURCE_DATABASE_URL='%s'\nTARGET_DATABASE_URL='%s'\n" "$1" "$2" > "${environment_file}"
 }
 clone_script="${repository_root}/scripts/clone-database.sh"
+bash -c 'source "$1"; write_clone_sql "$2"' _ "${clone_script}" "${test_directory}"
 run_clone() {
   printf '%s\n' 'abc' \
-    | bash "${clone_script}" --admin-password-stdin "$@"
+    | bash "${clone_script}" --confirm-target clone_target --admin-password-stdin "$@"
 }
 write_environment "${source_url}" "${target_url}"
 psql -X -v ON_ERROR_STOP=1 -d clone_target -c 'CREATE TABLE target_sentinel (value text); INSERT INTO target_sentinel VALUES ('\''keep until success'\'');' > /dev/null
@@ -272,7 +273,7 @@ for invalid_secret in '' "${oversized_secret}" $'first\nsecond'; do
   [[ "$(psql -X -At -c "SELECT count(*) FROM pg_database WHERE datname LIKE 'shadowcook_clone_%'")" == 0 ]]
 done
 rm clone-secret
-if printf '%s\n' '' | bash "${clone_script}" --admin-password-stdin --env-file "${environment_file}" --execute > "${test_directory}/invalid-stdin.log" 2>&1; then
+if printf '%s\n' '' | bash "${clone_script}" --confirm-target clone_target --admin-password-stdin --env-file "${environment_file}" --execute > "${test_directory}/invalid-stdin.log" 2>&1; then
   printf 'FAIL: invalid stdin password was accepted\n' >&2
   exit 1
 fi
@@ -296,10 +297,10 @@ printf 'PASS: unsupported source dependencies fail before publication\n'
 # A file without a final newline works without a terminal and overrides stdin.
 printf '%s' 'abc' > clone-secret
 start_test_client
-TMPDIR="${test_directory}" bash "${clone_script}" --env-file "${environment_file}" --execute < /dev/null
+TMPDIR="${test_directory}" bash "${clone_script}" --env-file "${environment_file}" --execute --confirm-target clone_target < /dev/null
 stop_test_client
 printf '%s\n' 'abc' > clone-secret
-printf '%s\n' '' | TMPDIR="${test_directory}" bash "${clone_script}" --admin-password-stdin --env-file "${environment_file}" --execute
+printf '%s\n' '' | TMPDIR="${test_directory}" bash "${clone_script}" --confirm-target clone_target --admin-password-stdin --env-file "${environment_file}" --execute
 rm clone-secret
 printf 'PASS: clone-secret supports optional final newline, noninteractive use, and precedence over stdin\n'
 psql -X -v ON_ERROR_STOP=1 -d clone_target > "${test_directory}/assertions.log" <<'SQL'
@@ -399,8 +400,8 @@ psql -X -v ON_ERROR_STOP=1 -d clone_target -c 'DROP SCHEMA protected CASCADE' > 
 # edges. Explicit rollback keeps the fixture intact even if a guard regresses.
 assert_dependency_rollback() {
   if psql -X -v ON_ERROR_STOP=1 -d clone_target --single-transaction \
-    --file="${repository_root}/scripts/clone-database-replace-schema.sql" \
-    --file="${repository_root}/scripts/clone-database-verify-schemas.sql" \
+    --file="${test_directory}/replace-schema.sql" \
+    --file="${test_directory}/verify-schemas.sql" \
     --command=ROLLBACK > "${test_directory}/dependency-guard.log" 2>&1; then
     printf 'FAIL: destructive cross-schema cascade was accepted\n' >&2
     exit 1
@@ -462,7 +463,7 @@ printf 'PASS: cross-schema foreign keys, defaults, columns, views, triggers, and
 # A lock on public must cause a bounded failure, without terminating the client.
 start_test_client public.user_account
 if psql -X -v ON_ERROR_STOP=1 -d clone_target --single-transaction \
-  --file="${repository_root}/scripts/clone-database-replace-schema.sql" \
+  --file="${test_directory}/replace-schema.sql" \
   --command=ROLLBACK > "${test_directory}/public-lock.log" 2>&1; then
   printf 'FAIL: publication ignored an active public lock\n' >&2
   exit 1

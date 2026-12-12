@@ -53,7 +53,7 @@ export async function inspectRevision(
   const steps: QueryResult = await client.query(
     `SELECT s.step_key, s.sort_order, s.instruction,
     COALESCE((SELECT json_agg(json_build_object('name', COALESCE(u.text_override, a.alias, i.canonical_name),
-    'amount', u.amount::text, 'unit', unit.symbol, 'note', u.note, 'special_kind', u.special_kind, 'optional', u.is_optional)
+    'amount', u.amount::text, 'amount_max', u.amount_max::text, 'amount_text', u.amount_text, 'unit', unit.symbol, 'note', u.note, 'special_kind', u.special_kind, 'optional', u.is_optional)
     ORDER BY u.sort_order) FROM ingredient_usage u LEFT JOIN ingredient i ON i.id = u.ingredient_id
     LEFT JOIN ingredient_alias a ON a.id = u.ingredient_alias_id LEFT JOIN unit ON unit.id = u.unit_id WHERE u.recipe_step_id = s.id), '[]') AS ingredients
     FROM recipe_step s WHERE s.recipe_revision_id = $1 ORDER BY s.sort_order`,

@@ -92,9 +92,12 @@ export default function InspectedRevision({
                         index: number,
                       ): JSX.Element => (
                         <li key={index}>
-                          {ingredient.amount === null
-                            ? ''
-                            : formatInspectionAmount(ingredient.amount, locale)}{' '}
+                          {formatInspectionAmount(
+                            ingredient.amount,
+                            locale,
+                            ingredient.amount_max,
+                            ingredient.amount_text,
+                          )}{' '}
                           {ingredient.unit}{' '}
                           {ingredient.special_kind ? labels.statuses[ingredient.special_kind] : ''}{' '}
                           {ingredient.name} {ingredient.note}{' '}

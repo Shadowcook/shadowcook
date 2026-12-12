@@ -6,6 +6,8 @@ function ingredient(name: string, amount: string, unit: string, order: number): 
   return {
     sort_order: order,
     amount,
+    amount_max: null,
+    amount_text: null,
     unit_public_id: null,
     unit_symbol: unit,
     unit_localization_key: null,

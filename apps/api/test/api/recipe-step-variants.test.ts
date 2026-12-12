@@ -21,11 +21,17 @@ interface Variant {
   isDefault: boolean;
   overrides: Array<{ stepId: string; state: 'INCLUDE' }>;
 }
+interface StepUsage {
+  id: string;
+  amount: string | null;
+  amountMax: string | null;
+  amountText: string | null;
+}
 interface Step {
   id: string;
   stepKey: string;
   instruction: string;
-  ingredients: unknown[];
+  ingredients: StepUsage[];
 }
 let database: DisposablePostgresDatabase;
 let api: FastifyInstance;
@@ -339,4 +345,63 @@ test('publication changes public reads only after commit, with isolated permissi
     headers: { cookie },
   });
   assert.equal(admin.statusCode, 403);
+});
+
+test('ingredient quantities survive publishing and copying a draft from a published revision', async (): Promise<void> => {
+  const path: string = await create();
+  await save(path, [
+    {
+      instruction: 'Mix.',
+      ingredients: [
+        { textOverride: 'Flour', amount: ' 2.25 - 3,5 ' },
+        { textOverride: 'Salt', amount: '  nach Geschmack  ' },
+        { textOverride: 'Water', amount: ' 0,500 ' },
+        { textOverride: 'Parsley', amount: '  ' },
+      ],
+    },
+  ]);
+  const original: Step[] = await steps(path);
+  const expected: StepUsage[] = original[0]!.ingredients;
+  assert.deepEqual(
+    expected.map(({ amount, amountMax, amountText }: StepUsage): (string | null)[] => [
+      amount,
+      amountMax,
+      amountText,
+    ]),
+    [
+      ['2.250000000000', '3.500000000000', null],
+      [null, null, 'nach Geschmack'],
+      ['0.500000000000', null, null],
+      [null, null, null],
+    ],
+  );
+  for (const invalid of ['1,2,3', '3 - 1', '9999999999999', '-2']) {
+    await save(
+      path,
+      [{ instruction: 'Replace.', ingredients: [{ textOverride: 'Flour', amount: invalid }] }],
+      400,
+    );
+    assert.deepEqual(await steps(path), original);
+  }
+  const published: LightMyRequestResponse = await api.inject({
+    method: 'POST',
+    url: `${path}/publish`,
+    headers: { cookie },
+  });
+  assert.equal(published.statusCode, 200, published.body);
+  const draft: LightMyRequestResponse = await api.inject({
+    method: 'PATCH',
+    url: `${path}/draft`,
+    headers: { cookie },
+    payload: { title: 'Mixed quantities', summary: '', categoryPublicIds: [category.publicId] },
+  });
+  assert.equal(draft.statusCode, 200, draft.body);
+  const copied: Step = (await steps(path))[0]!;
+  assert.notEqual(copied.id, original[0]!.id);
+  assert.deepEqual(
+    copied.ingredients.map(
+      ({ id: _id, ...ingredient }: StepUsage): Omit<StepUsage, 'id'> => ingredient,
+    ),
+    expected.map(({ id: _id, ...ingredient }: StepUsage): Omit<StepUsage, 'id'> => ingredient),
+  );
 });
