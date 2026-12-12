@@ -12,6 +12,12 @@ on:
         required: true
         type: string
 
+      dry_run:
+        description: Validate only (no repository changes)
+        required: true
+        type: boolean
+        default: true
+
 permissions:
   contents: read
 
@@ -44,4 +50,5 @@ jobs:
           RELEASE_APP_ID: ${{ vars.RELEASE_APP_ID }}
           SOURCE_REF: ${{ inputs.ref }}
           VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: bash scripts/promote-production.sh
