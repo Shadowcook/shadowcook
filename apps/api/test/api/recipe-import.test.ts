@@ -21,6 +21,7 @@ import type {
   ImportInput,
   MatchCandidate,
   PortableRecipeDocument,
+  PortableVariant,
 } from '../../src/recipe-import/types.js';
 import { requiredImportEntities } from '../../src/recipe-import/required-entities.js';
 import { loadCookbookExport } from '../../src/cookbook/export-data.js';
@@ -207,6 +208,10 @@ test('preview validates without writes, suggests exact aliases and retains unkno
 
 test('import creates an unpublished draft with amounts, ordered variants and unverified provenance', async (): Promise<void> => {
   const document: PortableRecipeDocument = example('variants');
+  const [rangeEntry, textEntry] = document.recipe.steps[0]!.entries;
+  rangeEntry!.amountMax = '550.123456789012';
+  delete textEntry!.amount;
+  textEntry!.amountText = '  nach Geschmack  ';
   document.recipe.variants[0]!.metadata = { totalMinutes: 15, activeMinutes: 5, servings: 2 };
   document.recipe.variants[0]!.diet = 'VEGAN';
   document.recipe.variants[1]!.metadata = { totalMinutes: 90, utensils: 'Oven' };
@@ -238,7 +243,12 @@ test('import creates an unpublished draft with amounts, ordered variants and unv
     'SELECT variant.name, count(membership.step_id)::integer AS steps FROM recipe_variant variant INNER JOIN recipe_revision revision ON revision.id = variant.recipe_revision_id INNER JOIN recipe ON recipe.id = revision.recipe_id LEFT JOIN recipe_variant_step_override membership ON membership.variant_id = variant.id WHERE recipe.public_id = $1 GROUP BY variant.id ORDER BY variant.name',
     [id],
   );
-  assert.deepEqual(variants.rows.map((variant): number => variant.steps).sort(), [3, 4]);
+  assert.deepEqual(
+    variants.rows.map((variant: { name: string; steps: number }): number => variant.steps).sort(),
+    document.recipe.variants
+      .map((variant: PortableVariant): number => variant.includedStepKeys.length)
+      .sort(),
+  );
   assert.equal(
     (
       await database.pool.query(
@@ -248,6 +258,18 @@ test('import creates an unpublished draft with amounts, ordered variants and unv
     0,
   );
   const exported: CookbookExport = await loadCookbookExport(database.pool, tenant.id);
+  const range: CookbookExport['ingredient_usages'][number] | undefined =
+    exported.ingredient_usages.find(
+      (usage: CookbookExport['ingredient_usages'][number]): boolean => usage.amount_max !== null,
+    );
+  assert.equal(range?.amount, rangeEntry!.amount + '.000000000000');
+  assert.equal(range?.amount_max, rangeEntry!.amountMax);
+  assert.ok(
+    exported.ingredient_usages.some(
+      (usage: CookbookExport['ingredient_usages'][number]): boolean =>
+        usage.amount_text === 'nach Geschmack',
+    ),
+  );
   for (const variant of document.recipe.variants) {
     const imported: CookbookExport['variants'][number] = exported.variants.find(
       (item: CookbookExport['variants'][number]): boolean => item.slug === variant.slug,

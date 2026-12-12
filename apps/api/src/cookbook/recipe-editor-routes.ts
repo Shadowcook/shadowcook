@@ -1,3 +1,4 @@
+import { parseIngredientAmount, type IngredientAmount } from './ingredient-amount.js';
 import { registerRecipeTrashRoutes } from './recipe-trash-routes.js';
 import { pruneRecipeImageHistory } from './recipe-image-retention.js';
 import { recipeMediaDirectory, removeRecipeImageFiles } from './recipe-image-storage.js';
@@ -156,6 +157,8 @@ interface SharedIngredientUsageRow {
   step_public_id: string;
   sort_order: number;
   amount: string | null;
+  amount_max: string | null;
+  amount_text: string | null;
   unit_public_id: string | null;
   unit_symbol: string | null;
   unit_localization_key: string | null;
@@ -169,7 +172,6 @@ interface SharedIngredientUsageRow {
 }
 
 const slugPattern: RegExp = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const amountPattern: RegExp = /^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,12})?$/;
 const uuidPattern: RegExp =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const managedRecipePageSize: number = 100;
@@ -317,6 +319,7 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
           'textOverride', ingredient_usage.text_override,
           'specialKind', ingredient_usage.special_kind,
           'amount', ingredient_usage.amount::text,
+          'amountMax', ingredient_usage.amount_max::text, 'amountText', ingredient_usage.amount_text,
           'unitPublicId', unit.public_id,
           'note', ingredient_usage.note,
           'isOptional', ingredient_usage.is_optional,
@@ -413,24 +416,19 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
         await saveStepMemberships(client, revisionId, inserted.rows[0]!.id, membership.variantKeys);
         if (!Array.isArray(step.ingredients)) continue;
         for (let usageIndex = 0; usageIndex < step.ingredients.length; usageIndex += 1) {
-          const usage = step.ingredients[usageIndex] as {
-            ingredientPublicId?: unknown;
-            ingredientAliasPublicId?: unknown;
-            textOverride?: unknown;
-            specialKind?: unknown;
-            amount?: unknown;
-            unitPublicId?: unknown;
-            note?: unknown;
-            isOptional?: unknown;
-          };
+          const usage: UsageInput = step.ingredients[usageIndex]!;
           const specialKind: string =
             typeof usage.specialKind === 'string' ? usage.specialKind : '';
           const isSpecialEntry: boolean = specialKind.length > 0;
+          const quantity: IngredientAmount | null = parseIngredientAmount(
+            isSpecialEntry ? undefined : usage.amount,
+          );
+          if (quantity === null) throw new InvalidStepInputError();
           await client.query(
-            `INSERT INTO ingredient_usage (recipe_step_id, usage_key, ingredient_id, ingredient_alias_id, text_override, special_kind, unit_id, amount, note, is_optional, sort_order)
+            `INSERT INTO ingredient_usage (recipe_step_id, usage_key, ingredient_id, ingredient_alias_id, text_override, special_kind, unit_id, amount, amount_max, amount_text, note, is_optional, sort_order)
              VALUES ($1, gen_random_uuid(), (SELECT id FROM ingredient WHERE public_id = $2),
                (SELECT ingredient_alias.id FROM ingredient_alias INNER JOIN ingredient ON ingredient.id = ingredient_alias.ingredient_id WHERE ingredient_alias.public_id = $3 AND ingredient.public_id = $2),
-               $4, $5, (SELECT id FROM unit WHERE public_id = $6), $7, $8, $9, $10)`,
+               $4, $5, (SELECT id FROM unit WHERE public_id = $6), $7, $8, $9, $10, $11, $12)`,
             [
               inserted.rows[0]!.id,
               !isSpecialEntry &&
@@ -450,9 +448,9 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
               usage.unitPublicId.length > 0
                 ? usage.unitPublicId
                 : null,
-              !isSpecialEntry && typeof usage.amount === 'string' && usage.amount.length > 0
-                ? usage.amount
-                : null,
+              quantity.amount,
+              quantity.amountMax,
+              quantity.amountText,
               typeof usage.note === 'string' && usage.note.trim().length > 0 ? usage.note : null,
               !isSpecialEntry && usage.isOptional === true,
               usageIndex,
@@ -514,6 +512,7 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
     );
     const ingredientUsages = await pool.query<SharedIngredientUsageRow>(
       `SELECT recipe_step.id AS step_public_id, ingredient_usage.sort_order, ingredient_usage.amount::text,
+        ingredient_usage.amount_max::text, ingredient_usage.amount_text,
         unit.public_id AS unit_public_id, unit.symbol AS unit_symbol,
         unit.localization_key AS unit_localization_key, ingredient.public_id AS ingredient_public_id,
         ${unitTranslationsSql()} AS unit_translations,
@@ -958,6 +957,7 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
           `SELECT step.step_key, step.sort_order, step.instruction,
              COALESCE(json_agg(json_build_object('usageKey', usage.usage_key, 'ingredientName', COALESCE(ingredient_alias.alias, ingredient.canonical_name),
                'textOverride', usage.text_override, 'specialKind', usage.special_kind, 'amount', usage.amount::text,
+               'amountMax', usage.amount_max::text, 'amountText', usage.amount_text,
                'unitSymbol', unit.symbol, 'note', usage.note, 'isOptional', usage.is_optional, 'sortOrder', usage.sort_order)
                ORDER BY usage.sort_order) FILTER (WHERE usage.id IS NOT NULL), '[]') AS ingredients
            FROM recipe_step AS step
@@ -1627,9 +1627,7 @@ function isValidStep(value: unknown): value is StepInput {
       return (
         (hasSpecialKind ? !hasIngredient : hasIngredient !== hasTextOverride) &&
         (!hasIngredientAlias || hasIngredient) &&
-        (candidate.amount === undefined ||
-          (typeof candidate.amount === 'string' &&
-            (candidate.amount.length === 0 || amountPattern.test(candidate.amount)))) &&
+        (hasSpecialKind || parseIngredientAmount(candidate.amount) !== null) &&
         (hasNoSpecialKind || (hasSpecialKind && specialKinds.has(specialKind)))
       );
     })
@@ -1817,8 +1815,8 @@ async function createDraftFromPublished(
     [draftId, publishedId],
   );
   await client.query(
-    `INSERT INTO ingredient_usage (recipe_step_id, usage_key, ingredient_id, ingredient_alias_id, text_override, special_kind, unit_id, amount, is_optional, note, sort_order)
-     SELECT new_step.id, usage.usage_key, usage.ingredient_id, usage.ingredient_alias_id, usage.text_override, usage.special_kind, usage.unit_id, usage.amount, usage.is_optional, usage.note, usage.sort_order
+    `INSERT INTO ingredient_usage (recipe_step_id, usage_key, ingredient_id, ingredient_alias_id, text_override, special_kind, unit_id, amount, amount_max, amount_text, is_optional, note, sort_order)
+     SELECT new_step.id, usage.usage_key, usage.ingredient_id, usage.ingredient_alias_id, usage.text_override, usage.special_kind, usage.unit_id, usage.amount, usage.amount_max, usage.amount_text, usage.is_optional, usage.note, usage.sort_order
      FROM ingredient_usage AS usage
      INNER JOIN recipe_step AS old_step ON old_step.id = usage.recipe_step_id
      INNER JOIN recipe_step AS new_step ON new_step.recipe_revision_id = $1 AND new_step.sort_order = old_step.sort_order

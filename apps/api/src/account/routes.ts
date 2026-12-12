@@ -61,9 +61,12 @@ export function registerAccountRoutes(api: FastifyInstance, pool: Pool): void {
         'SELECT EXISTS (SELECT 1 FROM tenant WHERE slug = $1) AS exists',
         [slug],
       );
+      const blocked: boolean = await cookbookSlugIsBlocked(pool, slug);
+      reply.header('Cache-Control', 'no-store');
       return reply.send({
         slug,
-        available: existing.rows[0]?.exists !== true && !(await cookbookSlugIsBlocked(pool, slug)),
+        available: existing.rows[0]?.exists !== true && !blocked,
+        blocked,
       });
     },
   );

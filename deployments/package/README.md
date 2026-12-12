@@ -14,7 +14,9 @@ pnpm package:deployment
 
 The command writes `dist/shadowcook-deployment-<version>.tar.gz`. Its contents
 are the Dockerfile, Compose configurations, `.env.example`, `upgrade.sh`, `backup-database.sh`,
-`restore-database.sh`, `database-tools.sh`, the Apache and Nginx reverse-proxy
+`restore-database.sh`, the standalone `clone-database.sh`,
+`database-tools.sh`,
+`.env.clone.example`, the Apache and Nginx reverse-proxy
 examples, and this guide.
 Extract the archive on the server, then continue in its top-level directory.
 
@@ -256,6 +258,62 @@ S3 mounts do not necessarily provide full filesystem semantics. See the
 
 Back up the media volume or its external storage alongside the database and
 instance secret. The database backup script includes no image files.
+
+## Clone production data to a test database
+
+Run the clone on Linux with Bash and access to the local Docker daemon. You can
+copy `clone-database.sh` on its own to another directory. Its SQL and configuration
+parser are embedded. The PostgreSQL tools run in
+`postgres:17.6-alpine` by default. For other server versions, set
+`SHADOWCOOK_CLONE_POSTGRES_IMAGE` to a client image compatible with both servers.
+The packaged script embeds the Shadowcook password helper. It runs in a
+temporary `node:24.13.0-alpine` container. Docker pulls the runtime images
+if they are missing locally. The clone needs only the script, its operator
+configuration, and Docker on the deployment host.
+
+Create a private configuration once with `cp -n .env.clone.example .env.clone`
+and `chmod 600 .env.clone`. Edit both URLs to point to different databases.
+For example, use the PostgreSQL ports already published to the deployment host's
+loopback interface:
+
+```dotenv
+SOURCE_DATABASE_URL='postgresql://user:password@127.0.0.1:23010/shadowcook-prod'
+TARGET_DATABASE_URL='postgresql://user:password@127.0.0.1:23011/shadowcook-stg'
+```
+
+Docker uses Linux host networking to reach these ports. Keep them on loopback.
+Use literal URLs with explicit database names and percent-encode reserved
+characters in credentials. The source role needs read access to its public
+tables and sequences. The target database must exist, and its role needs
+`CREATEDB`, `CREATE` on the target database, ownership of its `public` schema,
+and permission to install copied extensions.
+
+```bash
+./clone-database.sh
+./clone-database.sh --execute
+./clone-database.sh --env-file .env.clone.dev --execute
+```
+
+The first command performs read-only preflight checks and displays the resolved
+source and target without credentials. Before execution, back up the target
+and stop its Shadowcook clients. `--execute` authorizes replacement of the
+target's `public` schema. Optionally pass `--confirm-target DATABASE` to check
+the resolved database name before copying. Set
+`CLONE_TEST_PASSWORD='your-test-password'` in the selected clone configuration
+to skip the password prompt. When the setting is absent, the script tries
+`./clone-secret`, then `--admin-password-stdin` when requested, then a hidden
+prompt. Clone passwords must be non-empty and at most 1024 characters. The
+clone accepts them regardless of entropy. The archive leaves both `.env.clone` and
+`clone-secret` in place when extracted over an existing installation.
+
+The script stages and sanitizes the copy before replacing the target schema in
+one transaction. If replacement would damage another schema, it rolls back.
+The cloned user passwords are reset, tokens and sessions are removed, and
+copied mail delivery is disabled. Recipe text and other retained business data
+can still contain personal information. Restrict access to the test database
+and any retained diagnostic logs. The script runs neither the API server nor
+database migrations. Recipe media files are outside the database clone. Copy
+them separately into the target's own media storage before starting the target.
 
 ## Database backup
 

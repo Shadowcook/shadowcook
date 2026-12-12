@@ -63,7 +63,7 @@ test('blocked terms apply to cookbook URL previews and are administered by insta
   assert.equal(create.statusCode, 201);
   assert.deepEqual(create.json(), { term: 'adult' });
   assert.equal(preview.statusCode, 200);
-  assert.deepEqual(preview.json(), { slug: 'my-adult-kitchen', available: false });
+  assert.deepEqual(preview.json(), { slug: 'my-adult-kitchen', available: false, blocked: true });
   assert.deepEqual(list.json(), { terms: ['adult'] });
   assert.equal(remove.statusCode, 204);
 });
@@ -75,7 +75,7 @@ test('hardcoded reserved cookbook URL namespaces are unavailable', async (): Pro
       url: `/account/cookbook-slug-preview?cookbookName=${encodeURIComponent(slug)}`,
     });
     assert.equal(preview.statusCode, 200, slug);
-    assert.deepEqual(preview.json(), { slug, available: false }, slug);
+    assert.deepEqual(preview.json(), { slug, available: false, blocked: true }, slug);
 
     const creation: LightMyRequestResponse = await api.inject({
       method: 'POST',
@@ -105,7 +105,7 @@ test('cookbook names are trimmed and require an alphanumeric start and three alp
   assert.equal(invalidPreview.statusCode, 400);
   assert.equal(insufficientPreview.statusCode, 400);
   assert.equal(trimmedPreview.statusCode, 200);
-  assert.deepEqual(trimmedPreview.json(), { slug: 'ab-c', available: true });
+  assert.deepEqual(trimmedPreview.json(), { slug: 'ab-c', available: true, blocked: false });
 });
 
 test('account cookbook creation rejects a slug containing a blocked term', async (): Promise<void> => {
@@ -140,7 +140,7 @@ test('Explore is unavailable in previews, account creation, and admin slug updat
     method: 'GET',
     url: '/account/cookbook-slug-preview?cookbookName=Explore',
   });
-  assert.deepEqual(preview.json(), { slug: 'explore', available: false });
+  assert.deepEqual(preview.json(), { slug: 'explore', available: false, blocked: true });
   const create = await api.inject({
     method: 'POST',
     url: '/account/cookbooks',
@@ -182,7 +182,7 @@ test('Explore is rejected by registration and administrator creation without per
     },
   });
   assert.equal(registration.statusCode, 400);
-  assert.equal(registration.json().code, 'INVALID_REGISTRATION');
+  assert.equal(registration.json().code, 'COOKBOOK_SLUG_BLOCKED');
   await database.pool.query(
     "INSERT INTO instance_mail_settings (smtp_host, smtp_port, transport_security, from_email, from_name, updated_by_principal_id) SELECT 'smtp.invalid', 587, 'STARTTLS', 'noreply@example.test', 'Shadowcook', principal_id FROM user_account WHERE email = 'slug-administrator@example.test'",
   );
@@ -206,7 +206,7 @@ test('Landing is unavailable in previews and account creation while landing-kitc
     url: '/account/cookbook-slug-preview?cookbookName=Landing',
   });
   assert.equal(preview.statusCode, 200);
-  assert.deepEqual(preview.json(), { slug: 'landing', available: false });
+  assert.deepEqual(preview.json(), { slug: 'landing', available: false, blocked: true });
   const creation: LightMyRequestResponse = await api.inject({
     method: 'POST',
     url: '/account/cookbooks',
@@ -220,7 +220,11 @@ test('Landing is unavailable in previews and account creation while landing-kitc
     url: '/account/cookbook-slug-preview?cookbookName=Landing%20Kitchen',
   });
   assert.equal(prefixedPreview.statusCode, 200);
-  assert.deepEqual(prefixedPreview.json(), { slug: 'landing-kitchen', available: true });
+  assert.deepEqual(prefixedPreview.json(), {
+    slug: 'landing-kitchen',
+    available: true,
+    blocked: false,
+  });
 });
 
 test('admin slug availability excludes the edited tenant and checks disabled tenants and slug policy', async (): Promise<void> => {

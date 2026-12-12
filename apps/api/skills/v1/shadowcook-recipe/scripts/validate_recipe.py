@@ -5,6 +5,7 @@ import argparse
 import json
 import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 from urllib.parse import SplitResult, urlsplit
 
@@ -82,6 +83,17 @@ def semantic_errors(document: dict) -> list[str]:
         errors.append("Every step must belong to at least one variant.")
 
     for entry in all_entries:
+        if "amountMax" in entry and Decimal(entry["amountMax"]) < Decimal(entry["amount"]):
+            errors.append(f"Entry {entry['key']} has an upper amount below its lower amount.")
+        if "amountText" in entry:
+            amount_text: str = entry["amountText"].strip()
+            if (
+                not amount_text
+                or "\0" in amount_text
+                or re.fullmatch(r"[0-9\s.,+\-–—]+", amount_text)
+                or re.fullmatch(r"[+-]?[0-9.,]+[eE][+-]?[0-9]+", amount_text)
+            ):
+                errors.append(f"Entry {entry['key']} needs qualitative text in amountText.")
         if entry.get("ingredientKey") is not None:
             ingredient: dict | None = ingredients.get(entry["ingredientKey"])
             if ingredient is None:

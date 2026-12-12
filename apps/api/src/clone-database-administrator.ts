@@ -6,13 +6,13 @@ import {
 } from './development/clone-administrator.js';
 
 async function main(): Promise<void> {
+  const password: string = readFileSync(0, 'utf8').replace(/\n$/u, '');
+  validateClonePassword(password);
+  if (process.argv.includes('--validate-password')) return;
   const databaseUrl: string | undefined = process.env.DATABASE_URL;
   if (databaseUrl === undefined || databaseUrl.length === 0) {
     throw new Error('The target database URL is missing.');
   }
-  const password: string = readFileSync(0, 'utf8').replace(/\n$/u, '');
-  validateClonePassword(password);
-  if (process.argv.includes('--validate-password')) return;
   const pool: Pool = new Pool({
     connectionString: databaseUrl,
     connectionTimeoutMillis: 15_000,
