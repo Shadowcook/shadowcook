@@ -97,7 +97,7 @@ test('PDF content retains authored text and resolves units, notes, quantities, a
   assert.ok(serialized.includes('Ohne Zucker'));
   assert.ok(serialized.includes('Einkaufsliste'));
   assert.ok(serialized.includes('250 g '));
-  assert.ok(serialized.includes('125.5 g '));
+  assert.ok(serialized.includes('125,5 g '));
   assert.ok(serialized.includes('2 TL '));
   assert.ok(serialized.includes('gesiebt'));
   assert.ok(serialized.includes('nach Geschmack'));

@@ -4,7 +4,8 @@ import type { Pool, PoolClient } from 'pg';
 import type { RegistrationConfig } from '../config.js';
 import { normalizeEmail } from '../auth/email-code.js';
 import { currentSessionUser, type AuthenticatedSessionUser } from '../auth/session.js';
-import { hashPassword, minimumPasswordEntropy } from '../auth/password.js';
+import { minimumPasswordEntropy, validatePasswordRequirements } from '../auth/password.js';
+import { createPasswordHash } from '../auth/password-hash.js';
 import { sendTemplatedInstanceMail } from '../mail/service.js';
 import {
   publicRegistrationEnabled,
@@ -61,10 +62,12 @@ export function registerPublicRegistrationRoutes(
   secureCookies: boolean,
 ): void {
   api.get('/registration/config', async (_request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Cache-Control', 'no-store');
     return reply.send({
       enabled: await publicRegistrationEnabled(pool),
       turnstileSiteKey: config.turnstileSiteKey,
       turnstileRequired: await turnstileRequired(pool, config),
+      minimumPasswordEntropy: await minimumPasswordEntropy(pool),
     });
   });
 
@@ -98,14 +101,22 @@ export function registerPublicRegistrationRoutes(
     const tenantName: string | null = body.tenantName === null ? null : body.tenantName.trim();
     if (email === null || (tenantName !== null && !isValidCookbookName(tenantName)))
       return invalidRegistration(reply);
-    if (tenantName !== null && (await cookbookSlugIsBlocked(pool, cookbookSlugBase(tenantName))))
-      return invalidRegistration(reply);
-    let passwordHash: string;
-    try {
-      passwordHash = await hashPassword(body.password, await minimumPasswordEntropy(pool));
-    } catch (_error: unknown) {
-      return invalidRegistration(reply);
+    if (tenantName !== null && (await cookbookSlugIsBlocked(pool, cookbookSlugBase(tenantName)))) {
+      return reply.code(400).send({
+        code: 'COOKBOOK_SLUG_BLOCKED',
+        error: 'The cookbook URL is reserved or blocked.',
+      });
     }
+    const minimumEntropy: number = await minimumPasswordEntropy(pool);
+    try {
+      validatePasswordRequirements(body.password, minimumEntropy);
+    } catch (_error: unknown) {
+      return reply.code(400).send({
+        code: 'INVALID_PASSWORD',
+        error: 'The password does not meet the registration requirements.',
+      });
+    }
+    const passwordHash: string = await createPasswordHash(body.password);
     const activeUser = await pool.query<{ exists: boolean }>(
       'SELECT EXISTS (SELECT 1 FROM user_account WHERE email = $1 AND deleted_at IS NULL) AS exists',
       [email],

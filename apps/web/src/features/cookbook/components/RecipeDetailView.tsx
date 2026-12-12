@@ -36,8 +36,11 @@ export default function RecipeDetailView({
   tenantSlug,
   shareToken,
 }: RecipeDetailViewProperties): JSX.Element {
-  const hasVisibleAlternative: boolean = recipe.variants.some(
-    (variant: RecipeVariant): boolean => !variant.is_default && variant.is_visible,
+  const visibleVariants: RecipeVariant[] = recipe.variants.filter(
+    (variant: RecipeVariant): boolean => variant.is_default || variant.is_visible,
+  );
+  const hasVisibleAlternative: boolean = visibleVariants.some(
+    (variant: RecipeVariant): boolean => !variant.is_default,
   );
 
   return (
@@ -120,7 +123,7 @@ export default function RecipeDetailView({
                 value={recipe.selectedVariant}
                 onChange={(event): void => onSelectVariant(event.currentTarget.value)}
               >
-                {recipe.variants.map((variant) => (
+                {visibleVariants.map((variant: RecipeVariant): JSX.Element => (
                   <option key={variant.variant_key} value={variant.slug}>
                     {variant.name}
                   </option>

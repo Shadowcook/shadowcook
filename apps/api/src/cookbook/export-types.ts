@@ -112,6 +112,8 @@ export interface ExportIngredientUsage {
   special_kind: string | null;
   unit_public_id: string | null;
   amount: string | null;
+  amount_max: string | null;
+  amount_text: string | null;
   is_optional: boolean;
   note: string | null;
   sort_order: number;

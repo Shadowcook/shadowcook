@@ -7,6 +7,9 @@ settings:
 importers:
   .:
     devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       prettier:
         specifier: ^3.9.8
         version: 3.9.8
