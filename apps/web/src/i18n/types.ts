@@ -629,6 +629,15 @@ export interface Translation {
     publish: string;
     publishing: string;
     publishNeedsCategory: string;
+    publishCategoryNotSelected: string;
+    publishNoChanges: string;
+    publishBusy: string;
+    publishSlugConflict: string;
+    publishSlugInvalid: string;
+    publishSlugChecking: string;
+    noCategoriesTitle: string;
+    noCategoriesManage: string;
+    noCategoriesAsk: string;
     saved: string;
     metadataSaved: string;
     published: string;

@@ -29,6 +29,7 @@ interface RecipeEditorProperties {
   tenantSlug: string;
   recipePublicId: string | null;
   categories: Category[];
+  canManageCategories: boolean;
   initialCategoryId?: string | null;
   onChanged: () => Promise<unknown>;
   onCreated: (publicId: string) => void;
@@ -69,7 +70,9 @@ const emptyForm: RecipeForm = {
 
 export default function RecipeEditor(properties: RecipeEditorProperties): JSX.Element {
   const text: Translation = translations[properties.locale];
-  const [categories, setCategories] = useState<Category[]>(properties.categories);
+  const [editorCategories, setEditorCategories] = useState<Category[] | null>(null);
+  const categories: Category[] = editorCategories ?? properties.categories;
+  const hasNoCategories: boolean = editorCategories?.length === 0;
   const [form, setForm] = useState<RecipeForm>((): RecipeForm => {
     const categoryId: string | null =
       properties.recipePublicId === null
@@ -90,6 +93,7 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
     useRef<RecipeStepsEditorHandle | null>(null);
   const [stepsActionsContainer, setStepsActionsContainer] = useState<HTMLDivElement | null>(null);
   const draftFormId: string = useId();
+  const publishHintId: string = useId();
   const [isSavingImage, setIsSavingImage] = useState<boolean>(false);
   const isBusy: boolean = isSaving || isSavingSteps || isSavingImage;
   const [tab, setTab] = useState<'recipe' | 'steps' | 'variants' | 'revisions'>('recipe');
@@ -108,12 +112,29 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
     slugStatus === 'conflict' || slugStatus === 'invalid' || slugStatus === 'checking';
   const recipeCollection: string = `/cookbook/tenants/${encodeURIComponent(properties.tenantSlug)}/recipes`;
   const needsDraftSave: boolean = recipe === null || draftFormChanged(form, recipe);
-  const canPublish: boolean =
-    !isBusy &&
-    form.categoryPublicIds.length > 0 &&
-    (recipe === null
-      ? properties.recipePublicId === null && !slugBlocksSave
-      : recipe.isDraft || needsDraftSave || hasPendingSteps);
+  const showsPublishAction: boolean = recipe !== null || properties.recipePublicId === null;
+  const hasSelectedCategory: boolean =
+    editorCategories === null
+      ? form.categoryPublicIds.length > 0
+      : editorCategories.some((category: Category): boolean =>
+          form.categoryPublicIds.includes(category.public_id),
+        );
+  const publishHint: string = getPublishHint();
+  const canPublish: boolean = showsPublishAction && publishHint.length === 0;
+
+  function getPublishHint(): string {
+    if (!showsPublishAction) return '';
+    if (isBusy) return text.recipeEditor.publishBusy;
+    if (!hasSelectedCategory) return text.recipeEditor.publishCategoryNotSelected;
+    if (recipe === null) {
+      if (slugStatus === 'conflict') return text.recipeEditor.publishSlugConflict;
+      if (slugStatus === 'invalid') return text.recipeEditor.publishSlugInvalid;
+      if (slugStatus === 'checking') return text.recipeEditor.publishSlugChecking;
+    } else if (!recipe.isDraft && !needsDraftSave && !hasPendingSteps) {
+      return text.recipeEditor.publishNoChanges;
+    }
+    return '';
+  }
 
   function showError(error: unknown): void {
     setErrorMessage(recipeRequestError(error, text));
@@ -133,7 +154,7 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
       { signal: controller.signal },
     )
       .then((catalogue: { categories: Category[] }): void => {
-        if (!controller.signal.aborted) setCategories(catalogue.categories);
+        if (!controller.signal.aborted) setEditorCategories(catalogue.categories);
       })
       .catch((error: unknown): void => {
         if (!controller.signal.aborted) showError(error);
@@ -392,7 +413,15 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
           ) : null}
         </nav>
       )}
-      <RecipeEditorActionBar>
+      <RecipeEditorActionBar
+        status={
+          showsPublishAction ? (
+            <p id={publishHintId} className="recipe-editor-action-bar__status hint" role="status">
+              {publishHint}
+            </p>
+          ) : null
+        }
+      >
         <div className="recipe-editor-action-bar__primary">
           {tab === 'recipe' ? (
             <RecipeEditorSaveButton
@@ -402,10 +431,11 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
             />
           ) : null}
           <div ref={setStepsActionsContainer} hidden={tab !== 'steps'} />
-          {recipe !== null || properties.recipePublicId === null ? (
+          {showsPublishAction ? (
             <button
               type="button"
               disabled={!canPublish}
+              aria-describedby={canPublish ? undefined : publishHintId}
               aria-busy={isSaving}
               onClick={(): void => void saveRecipeDraft(true)}
             >
@@ -461,8 +491,15 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
           </div>
         )}
       </RecipeEditorActionBar>
-      {form.categoryPublicIds.length === 0 ? (
-        <p className="hint">{text.recipeEditor.publishNeedsCategory}</p>
+      {hasNoCategories ? (
+        <div className="recipe-editor__category-warning" role="status">
+          <h2>{text.recipeEditor.noCategoriesTitle}</h2>
+          <p>
+            {properties.canManageCategories
+              ? text.recipeEditor.noCategoriesManage
+              : text.recipeEditor.noCategoriesAsk}
+          </p>
+        </div>
       ) : null}
       {tab === 'recipe' && recipe !== null ? (
         <RecipeImageEditor
@@ -507,15 +544,17 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
               maxLength={2000}
             />
           </label>
-          <fieldset>
-            <legend>{text.recipeEditor.categories}</legend>
-            <RecipeCategorySelector
-              categories={categories}
-              selectedCategoryIds={form.categoryPublicIds}
-              text={text}
-              onToggleCategory={toggleCategory}
-            />
-          </fieldset>
+          {hasNoCategories ? null : (
+            <fieldset>
+              <legend>{text.recipeEditor.categories}</legend>
+              <RecipeCategorySelector
+                categories={categories}
+                selectedCategoryIds={form.categoryPublicIds}
+                text={text}
+                onToggleCategory={toggleCategory}
+              />
+            </fieldset>
+          )}
           {recipe === null ? null : (
             <RecipeMetadata
               recipe={{ createdAt: recipe.createdAt, updatedAt: recipe.updatedAt }}

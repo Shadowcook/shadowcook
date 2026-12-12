@@ -729,6 +729,17 @@ export const de: Translation = {
     publishing: 'Wird veröffentlicht …',
     publishNeedsCategory:
       'Zum Veröffentlichen muss das Rezept mindestens einer Kategorie zugeordnet sein.',
+    publishCategoryNotSelected: 'Keine Kategorie ausgewählt',
+    publishNoChanges: 'Keine Änderungen vorhanden',
+    publishBusy: 'Vorgang läuft …',
+    publishSlugConflict: 'URL-Name bereits vergeben',
+    publishSlugInvalid: 'Ungültiger URL-Name',
+    publishSlugChecking: 'URL-Name wird geprüft …',
+    noCategoriesTitle: 'Dieses Kochbuch hat noch keine Kategorien',
+    noCategoriesManage:
+      'Lege unter „Kategorien“ eine Kategorie an und ordne sie diesem Rezept zu, um es zu veröffentlichen. Bis dahin kannst du das Rezept als Entwurf speichern.',
+    noCategoriesAsk:
+      'Bitte die Kochbuchverwaltung, eine Kategorie anzulegen. Du kannst das Rezept als Entwurf speichern und es veröffentlichen, sobald du ihm eine Kategorie zugeordnet hast.',
     saved: 'Entwurf gespeichert.',
     metadataSaved: 'Rezepteinstellungen gespeichert.',
     published: 'Rezept veröffentlicht.',
