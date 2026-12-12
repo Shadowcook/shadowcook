@@ -1,0 +1,47 @@
+name: Promote to Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Tested source branch, tag or commit SHA
+        required: true
+        type: string
+      version:
+        description: Release version (e.g. 2.2.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout trusted workflow source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Generate release app token
+        id: release-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Promote tested snapshot
+        env:
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
+          RELEASE_APP_ID: ${{ vars.RELEASE_APP_ID }}
+          SOURCE_REF: ${{ inputs.ref }}
+          VERSION: ${{ inputs.version }}
+        run: bash scripts/promote-production.sh
