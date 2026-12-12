@@ -729,6 +729,7 @@ function CookbookScreen({
                 tenantSlug={tenantSlug}
                 recipePublicId={editorPath === 'new' ? null : editorPath}
                 categories={cookbook.categories}
+                canManageCategories={cookbook.canManageCategories}
                 initialCategoryId={editorPath === 'new' ? recipeCategoryId : null}
                 onChanged={loadCookbook}
                 onCreated={(publicId: string): void => openRecipeEditor(publicId)}

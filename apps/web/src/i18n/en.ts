@@ -700,6 +700,17 @@ export const en: Translation = {
     publishing: 'Publishing …',
     publishNeedsCategory:
       'A recipe must belong to at least one category before it can be published.',
+    publishCategoryNotSelected: 'No category selected',
+    publishNoChanges: 'No changes to publish',
+    publishBusy: 'Operation in progress …',
+    publishSlugConflict: 'URL name already in use',
+    publishSlugInvalid: 'Invalid URL name',
+    publishSlugChecking: 'Checking URL name …',
+    noCategoriesTitle: 'This cookbook has no categories yet',
+    noCategoriesManage:
+      'Create a category under Categories, then assign it to this recipe before publishing. You can save the recipe as a draft in the meantime.',
+    noCategoriesAsk:
+      'Ask a cookbook administrator to create a category. You can save the recipe as a draft and publish it once you have assigned a category.',
     saved: 'Draft saved.',
     metadataSaved: 'Recipe settings saved.',
     published: 'Recipe published.',

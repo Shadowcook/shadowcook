@@ -3,6 +3,7 @@ import type { JSX, ReactNode, RefObject } from 'react';
 
 interface RecipeEditorActionBarProperties {
   children: ReactNode;
+  status: ReactNode;
 }
 
 export default function RecipeEditorActionBar(
@@ -55,7 +56,8 @@ export default function RecipeEditorActionBar(
         ref={barReference}
         className={`recipe-editor-action-bar${isPinned ? ' recipe-editor-action-bar--pinned' : ''}`}
       >
-        {properties.children}
+        <div className="recipe-editor-action-bar__controls">{properties.children}</div>
+        {properties.status}
       </div>
     </>
   );
