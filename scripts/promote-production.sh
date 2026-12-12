@@ -14,6 +14,9 @@ fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 [[ "$RELEASE_APP_ID" =~ ^[0-9]+$ ]] || fail 'Expected numeric app ID.'
 [[ "$SOURCE_REF" != -* && "$SOURCE_REF" != *$'\n'* && "$SOURCE_REF" != *$'\r'* ]] || fail 'Invalid source ref.'
 
+DRY_RUN="${DRY_RUN:-true}"
+[[ "$DRY_RUN" == true || "$DRY_RUN" == false ]] || fail 'DRY_RUN must be true or false.'
+
 release_tag="v${VERSION}"
 helper_branch="promote/${VERSION}"
 status_context="shadowcook/production-snapshot"
@@ -69,6 +72,21 @@ ensure_absent "refs/heads/$helper_branch"
 printf 'Source: %s (%s)\nSource tree: %s\nProduction base: %s\n' "$SOURCE_REF" "$source_sha" "$source_tree" "$production_sha"
 helper_sha=$(git commit-tree "$source_tree" -p "$production_sha" \
   -m "Release $release_tag" -m "Source commit: $source_sha")
+# Validate locally before either execution path can write to the repository.
+[[ "$(git rev-parse "${helper_sha}^{tree}")" == "$source_tree" ]] || fail 'Unexpected helper tree.'
+[[ "$(git show -s --format=%P "$helper_sha")" == "$production_sha" ]] || fail 'Unexpected helper parent.'
+
+if [[ "$DRY_RUN" == true ]]; then
+  printf 'DRY RUN: no remote branches, PRs, statuses or tags will be written.\n'
+  printf 'Release tag: %s\nHelper branch: %s\nLocal helper commit: %s\n' "$release_tag" "$helper_branch" "$helper_sha"
+  git diff --stat "$production_sha" "$helper_sha"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf '## Dry run: %s\n\n- Source commit: `%s`\n- Production base: `%s`\n- Verified tree: `%s`\n- Local helper commit: `%s`\n- Planned helper branch: `%s`\n- No repository writes performed.\n- Merge and tag permissions were not exercised.\n' \
+      "$release_tag" "$source_sha" "$production_sha" "$source_tree" "$helper_sha" "$helper_branch" >> "$GITHUB_STEP_SUMMARY"
+  fi
+  exit 0
+fi
+
 git push origin "$helper_sha:refs/heads/$helper_branch"
 
 pr_url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base production --head "$helper_branch" \
