@@ -12,6 +12,9 @@ import CopyLinkAction from '../../../components/CopyLinkAction';
 import RecipePdfDownloadButton from './RecipePdfDownloadButton';
 import RecipeContributors from './RecipeContributors';
 import RecipeDietIcon from './RecipeDietIcon';
+import StickyNoteCard from '../sticky-notes/StickyNoteCard';
+import { stickyNotePath, type StickyNoteSource } from '../sticky-notes/model';
+import { useStickyNotes } from '../sticky-notes/use-sticky-notes';
 
 interface RecipeDetailViewProperties {
   text: Translation;
@@ -36,6 +39,19 @@ export default function RecipeDetailView({
   tenantSlug,
   shareToken,
 }: RecipeDetailViewProperties): JSX.Element {
+  const stickyNoteSource: StickyNoteSource = { recipeId: recipe.public_id, shareToken };
+  const notesScope: string = JSON.stringify([
+    recipe.public_id,
+    recipe.version,
+    recipe.selectedVariant,
+    shareToken,
+  ]);
+  const { state: stickyNotes, reload }: ReturnType<typeof useStickyNotes> = useStickyNotes(
+    stickyNoteSource,
+    notesScope,
+  );
+  const summary: JSX.Element | null =
+    recipe.summary === null ? null : <p className="recipe-detail__summary">{recipe.summary}</p>;
   const visibleVariants: RecipeVariant[] = recipe.variants.filter(
     (variant: RecipeVariant): boolean => variant.is_default || variant.is_visible,
   );
@@ -113,9 +129,20 @@ export default function RecipeDetailView({
               height={800}
             />
           ) : null}
-          {recipe.summary === null ? null : (
-            <p className="recipe-detail__summary">{recipe.summary}</p>
-          )}
+          {stickyNotes.status === 'ready' ? (
+            <div id="recipe-description" className="recipe-detail__summary-notes">
+              <StickyNoteCard
+                path={stickyNotePath(recipe.public_id) + '/description'}
+                shareToken={shareToken}
+                initialNote={stickyNotes.descriptionNote}
+                text={text}
+              >
+                {summary}
+              </StickyNoteCard>
+            </div>
+          ) : summary !== null ? (
+            <div id="recipe-description">{summary}</div>
+          ) : null}
           {hasVisibleAlternative ? (
             <label className="recipe-detail__variant">
               {text.recipeEditor.variant}
@@ -134,7 +161,18 @@ export default function RecipeDetailView({
         </div>
         <RecipeShoppingList recipe={recipe} text={text} />
       </div>
+      {stickyNotes.status === 'failed' ? (
+        <div className="sticky-note-load-error">
+          <p role="alert">{text.stickyNote.loadFailed}</p>
+          <button type="button" className="button--secondary" onClick={reload}>
+            {text.stickyNote.retry}
+          </button>
+        </div>
+      ) : null}
       <RecipeSteps
+        key={notesScope}
+        stickyNoteSource={stickyNoteSource}
+        stickyNotes={stickyNotes.status === 'ready' ? stickyNotes.notes : undefined}
         steps={recipe.steps}
         recipeLinks={recipe.recipe_links}
         tenantSlug={tenantSlug}

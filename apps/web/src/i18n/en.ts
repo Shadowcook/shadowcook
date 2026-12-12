@@ -1,3 +1,4 @@
+import { stickyNoteEnglish } from '../features/cookbook/sticky-notes/translations.ts';
 import { workflowEnglish } from '../features/admin/reports/translations.ts';
 import { safetyEnglish } from '../features/admin/safety/translations.ts';
 import { moderationEnglish } from '../features/admin/moderation/translations.ts';
@@ -10,6 +11,7 @@ import { reportEnglish } from '../features/reports/translations.ts';
 import { recipeImportEnglish } from '../features/cookbook/import/translations.ts';
 
 export const en: Translation = {
+  stickyNote: stickyNoteEnglish,
   workflow: workflowEnglish,
   safety: safetyEnglish,
   moderation: moderationEnglish,
