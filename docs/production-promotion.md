@@ -32,7 +32,16 @@ squash-merges it, verifies the resulting tree and parent, and tags the result.
 ## Operation
 
 Run the workflow from main, enter the tested ref and the final numeric version,
-and review the pending environment deployment. The source must be reachable
+and review the pending environment deployment. Keep **Dry run** enabled for the
+first run. It authenticates, checks the ruleset, resolves the ref and version,
+checks remote ref availability, creates and verifies a local helper commit,
+and prints the planned diff and job summary. It never pushes a branch, creates
+a PR, posts a commit status, merges, or creates a tag. Both modes require the
+production environment approval. The dry run does not exercise write or merge
+permissions. Disable Dry run explicitly only for an authorized real release.
+The script also defaults to dry run when DRY_RUN is unset.
+
+The source must be reachable
 from main, and package.json must match the requested version. The final tag
 points to the production squash commit. The workflow does not deploy servers,
 run migrations, or create a GitHub Release object.
