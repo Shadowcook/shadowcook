@@ -267,7 +267,7 @@ parser are embedded. The PostgreSQL tools run in
 `postgres:17.6-alpine` by default. For other server versions, set
 `SHADOWCOOK_CLONE_POSTGRES_IMAGE` to a client image compatible with both servers.
 The packaged script embeds the Shadowcook password helper. It runs in a
-temporary `node:24.13.0-alpine` container. Docker pulls the runtime images
+temporary `node:26.15.0-alpine` container. Docker pulls the runtime images
 if they are missing locally. The clone needs only the script, its operator
 configuration, and Docker on the deployment host.
 

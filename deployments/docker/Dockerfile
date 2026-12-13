@@ -1,8 +1,9 @@
 ARG SHADOWCOOK_BUILD_COMMIT
 ARG SHADOWCOOK_BUILD_PROJECT
 ARG PUBLIC_WEB_ORIGIN
+ARG NODE_VERSION=26.15.0
 
-FROM node:24.13.0-alpine AS build
+FROM node:${NODE_VERSION}-alpine AS build
 
 ARG SHADOWCOOK_BUILD_PROJECT
 
@@ -19,13 +20,13 @@ ENV NODE_OPTIONS=--max-old-space-size=512
 
 WORKDIR /workspace
 
-RUN corepack enable && corepack prepare pnpm@11.24.0 --activate
-
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
 COPY apps/api/package.json apps/api/package.json
+COPY apps/development-tools/package.json apps/development-tools/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/db/package.json packages/db/package.json
 
+RUN npm install --global "$(node -p "require('./package.json').packageManager")"
 RUN pnpm install --frozen-lockfile
 
 COPY apps apps
@@ -40,7 +41,7 @@ RUN pnpm --filter @shadowcook/api --prod deploy --legacy /runtime/api
 
 RUN pnpm --filter @shadowcook/web --prod deploy --legacy /runtime/web
 
-FROM node:24.13.0-alpine AS api-runtime
+FROM node:${NODE_VERSION}-alpine AS api-runtime
 
 ARG SHADOWCOOK_BUILD_PROJECT
 
@@ -67,7 +68,7 @@ EXPOSE 3000
 
 CMD ["node", "dist/index.js"]
 
-FROM node:24.13.0-alpine AS web-runtime
+FROM node:${NODE_VERSION}-alpine AS web-runtime
 
 ARG SHADOWCOOK_BUILD_PROJECT
 
