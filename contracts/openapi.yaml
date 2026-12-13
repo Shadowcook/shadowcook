@@ -7298,6 +7298,126 @@ paths:
                       { '$ref': '#/components/schemas/UnhandledApiError' },
                     ],
                 }
+  /cookbook/recipes/{publicId}/sticky-notes:
+    parameters:
+      - $ref: '#/components/parameters/RecipePublicId'
+      - $ref: '#/components/parameters/StickyNoteShareToken'
+    get:
+      operationId: listRecipeStickyNotes
+      summary: Lists the signed-in user's private notes on a published recipe description and its readable steps.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: The user's notes on the recipe. A share link allows access to the description note and limits step notes to default-variant steps.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/StickyNoteCacheControl' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notes]
+                properties:
+                  notes:
+                    type: array
+                    items: { $ref: '#/components/schemas/StickyNote' }
+                  descriptionNote:
+                    description: The private description note, present only when the signed-in user has saved one.
+                    $ref: '#/components/schemas/StickyNoteInput'
+        '401': { $ref: '#/components/responses/StickyNoteAuthenticationRequired' }
+        '403': { $ref: '#/components/responses/StickyNotePasswordChangeRequired' }
+        '404': { $ref: '#/components/responses/StickyNoteTargetUnavailable' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+  /cookbook/recipes/{publicId}/sticky-notes/description:
+    parameters:
+      - $ref: '#/components/parameters/RecipePublicId'
+      - $ref: '#/components/parameters/StickyNoteShareToken'
+    put:
+      operationId: saveRecipeDescriptionStickyNote
+      summary: Creates or replaces the signed-in user's private description note on a readable published recipe.
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StickyNoteInput' }
+      responses:
+        '200':
+          description: The saved description note.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/StickyNoteCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StickyNoteInput' }
+        '401': { $ref: '#/components/responses/StickyNoteAuthenticationRequired' }
+        '403': { $ref: '#/components/responses/StickyNotePasswordChangeRequired' }
+        '404': { $ref: '#/components/responses/StickyNoteTargetUnavailable' }
+        '422':
+          description: INVALID_STICKY_NOTE. The body or color is invalid.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+    delete:
+      operationId: deleteRecipeDescriptionStickyNote
+      summary: Removes the signed-in user's private description note from a readable published recipe.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '204':
+          description: The description note is absent for the signed-in user.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/StickyNoteCacheControl' }
+        '401': { $ref: '#/components/responses/StickyNoteAuthenticationRequired' }
+        '403': { $ref: '#/components/responses/StickyNotePasswordChangeRequired' }
+        '404': { $ref: '#/components/responses/StickyNoteTargetUnavailable' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+  /cookbook/recipes/{publicId}/sticky-notes/{stepId}:
+    parameters:
+      - $ref: '#/components/parameters/RecipePublicId'
+      - $ref: '#/components/parameters/StickyNoteShareToken'
+      - name: stepId
+        in: path
+        required: true
+        description: The step's public_id from the currently published recipe.
+        schema: { type: string, format: uuid }
+    put:
+      operationId: saveRecipeStickyNote
+      summary: Creates or replaces the signed-in user's private note on a readable published step.
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StickyNoteInput' }
+      responses:
+        '200':
+          description: The saved sticky note.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/StickyNoteCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StickyNote' }
+        '401': { $ref: '#/components/responses/StickyNoteAuthenticationRequired' }
+        '403': { $ref: '#/components/responses/StickyNotePasswordChangeRequired' }
+        '404': { $ref: '#/components/responses/StickyNoteTargetUnavailable' }
+        '422':
+          description: INVALID_STICKY_NOTE. The body or color is invalid.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+    delete:
+      operationId: deleteRecipeStickyNote
+      summary: Removes the signed-in user's private note from a readable published step.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '204':
+          description: The note is absent from the step for the signed-in user.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/StickyNoteCacheControl' }
+        '401': { $ref: '#/components/responses/StickyNoteAuthenticationRequired' }
+        '403': { $ref: '#/components/responses/StickyNotePasswordChangeRequired' }
+        '404': { $ref: '#/components/responses/StickyNoteTargetUnavailable' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
   /cookbook/tenants/{tenantSlug}/drafts:
     get:
       operationId: listRecipeDrafts
@@ -8651,6 +8771,11 @@ paths:
           }
 components:
   parameters:
+    StickyNoteShareToken:
+      name: X-Recipe-Share-Token
+      in: header
+      description: Optional active recipe share token used to authorize access to default-variant steps. The session cookie identifies the note owner.
+      schema: { type: string }
     TenantSlug:
       name: tenantSlug
       in: path
@@ -8666,7 +8791,26 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+  headers:
+    StickyNoteCacheControl:
+      description: Sticky note responses are private and must not be stored.
+      schema: { type: string, enum: ['private, no-store'] }
   responses:
+    StickyNoteAuthenticationRequired:
+      description: AUTHENTICATION_REQUIRED. An active user session is required.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    StickyNotePasswordChangeRequired:
+      description: PASSWORD_CHANGE_REQUIRED. The user must change their password first.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    StickyNoteTargetUnavailable:
+      description: STICKY_NOTE_TARGET_NOT_FOUND. The recipe or step is missing or inaccessible.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
     UnexpectedError:
       description: Safe framework request failure, unexpected server failure, unavailable web proxy upstream, or 403 COOKBOOK_NAME_RESET_REQUIRED for a browser session with pending cookbook identity repairs. Internal details are omitted. Unknown routes return 404 with NOT_FOUND.
       headers:
@@ -9005,6 +9149,26 @@ components:
             },
         }
   schemas:
+    StickyNoteColor:
+      type: string
+      enum: [yellow, orange, red, pink, purple, blue, teal, green]
+    StickyNoteInput:
+      type: object
+      required: [body, color]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: Plain text. Leading and trailing whitespace is trimmed. Whitespace-only text is rejected.
+        color: { $ref: '#/components/schemas/StickyNoteColor' }
+    StickyNote:
+      allOf:
+        - $ref: '#/components/schemas/StickyNoteInput'
+        - type: object
+          required: [stepId]
+          properties:
+            stepId: { type: string, format: uuid }
     ReportAdministrationContext:
       {
         'type': 'object',

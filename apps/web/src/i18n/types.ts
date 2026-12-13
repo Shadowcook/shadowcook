@@ -1,3 +1,4 @@
+import type { StickyNoteTranslation } from '../features/cookbook/sticky-notes/translations.ts';
 import type { WorkflowTranslation } from '../features/admin/reports/translations.ts';
 import type { SafetyTranslation } from '../features/admin/safety/translations';
 import type { ModerationTranslation } from '../features/admin/moderation/translations';
@@ -10,6 +11,7 @@ import type { RecipeImportTranslation } from '../features/cookbook/import/transl
 export type Locale = 'de' | 'en';
 
 export interface Translation {
+  stickyNote: StickyNoteTranslation;
   workflow: WorkflowTranslation;
   safety: SafetyTranslation;
   moderation: ModerationTranslation;
