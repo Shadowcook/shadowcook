@@ -1,3 +1,8 @@
+import {
+  parseRecipeNameAliases,
+  recipeNameAliasesSql,
+  replaceRecipeNameAliases,
+} from './recipe-name-aliases.js';
 import { activeRecipeShareLinkSql } from './recipe-read-access.js';
 import { parseIngredientAmount, type IngredientAmount } from './ingredient-amount.js';
 import { registerRecipeTrashRoutes } from './recipe-trash-routes.js';
@@ -38,6 +43,7 @@ interface RecipeDraftInput extends RecipeFactsInput {
   title: string;
   summary: string | null;
   categoryPublicIds: string[];
+  nameAliases?: string[];
 }
 
 interface RecipeMetadataInput {
@@ -80,6 +86,7 @@ interface DraftRow extends RecipeFactsRow {
   title: string;
   summary: string | null;
   category_public_ids: string[];
+  name_aliases: string[];
   visibility_override: RecipeVisibility | null;
   discoverability_override: RecipeDiscoverability | null;
   is_featured: boolean;
@@ -121,6 +128,7 @@ interface RevisionSnapshotRow extends RecipeFactsRow {
   published_at: Date;
   title: string;
   summary: string | null;
+  name_aliases: string[];
 }
 interface RevisionStepRow {
   step_key: string;
@@ -286,8 +294,8 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
        FROM ordinary_recipe AS recipe
        INNER JOIN recipe_revision ON recipe_revision.id = COALESCE(recipe.draft_revision_id, recipe.published_revision_id)
        WHERE recipe.deleted_at IS NULL AND recipe.tenant_id = $1
-         AND recipe_search_match_rank(recipe_revision.title, NULL, $2) < 3
-       ORDER BY recipe_search_match_rank(recipe_revision.title, NULL, $2),
+         AND recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, NULL, $2) < 3
+       ORDER BY recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, NULL, $2),
                 recipe_revision.title
        LIMIT 100`,
       [tenantId, search],
@@ -699,7 +707,7 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
        FROM ordinary_recipe AS recipe
        INNER JOIN recipe_revision ON recipe_revision.id = recipe.published_revision_id
        WHERE recipe.deleted_at IS NULL AND recipe.tenant_id = $1
-         AND recipe_search_match_rank(recipe_revision.title, recipe_revision.summary, $2) < 5`,
+         AND recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, recipe_revision.summary, $2) < 5`,
       [tenantId, filter],
     );
     const totalRecipes: number = recipeCount.rows[0]?.total_recipes ?? 0;
@@ -713,10 +721,10 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
        LEFT JOIN recipe_revision_category ON recipe_revision_category.recipe_revision_id = recipe_revision.id
        LEFT JOIN category ON category.id = recipe_revision_category.category_id
        WHERE recipe.deleted_at IS NULL AND recipe.tenant_id = $1
-         AND recipe_search_match_rank(recipe_revision.title, recipe_revision.summary, $2) < 5
+         AND recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, recipe_revision.summary, $2) < 5
        GROUP BY recipe.created_at, recipe.updated_at, recipe.visibility_override, recipe.discoverability_override, recipe.is_featured, recipe.published_revision_id, recipe.draft_revision_id, recipe.tenant_id, recipe.id, recipe.public_id, recipe.slug, recipe_revision.id, recipe_revision.title, recipe_revision.summary
        ORDER BY
-        recipe_search_match_rank(recipe_revision.title, recipe_revision.summary, $2),
+        recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, recipe_revision.summary, $2),
          lower(recipe_revision.title),
          recipe_revision.title,
          recipe.public_id
@@ -776,6 +784,8 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
         [created.id, input.title, input.summary, user?.principal_id ?? null],
       );
       await createDefaultVariant(client, revision.rows[0]!.id);
+      if (input.nameAliases !== undefined)
+        await replaceRecipeNameAliases(client, revision.rows[0]!.id, input.nameAliases);
       await saveRecipeFacts(client, revision.rows[0]!.id, input);
       await recordRecipeContributor(client, revision.rows[0]!.id, user?.principal_id ?? null);
       await replaceCategories(client, revision.rows[0]!.id, tenantId, input.categoryPublicIds);
@@ -936,7 +946,7 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
       if (tenantId === null) return;
       const params = request.params as { publicId: string; revisionPublicId: string };
       const revision = await pool.query<RevisionSnapshotRow>(
-        `SELECT ${recipeImageSql('revision')}, revision.public_id, revision.version, revision.status, revision.published_at, revision.title, revision.summary, ${recipeFactsSql('revision')}
+        `SELECT ${recipeImageSql('revision')}, revision.public_id, revision.version, revision.status, revision.published_at, revision.title, revision.summary, ${recipeNameAliasesSql('revision')} AS name_aliases, ${recipeFactsSql('revision')}
          FROM recipe_revision AS revision
          INNER JOIN ordinary_recipe AS recipe ON recipe.id = revision.recipe_id
          WHERE recipe.deleted_at IS NULL AND recipe.tenant_id = $1 AND recipe.public_id = $2 AND revision.public_id = $3
@@ -1050,6 +1060,8 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
         input.summary,
         draftId,
       ]);
+      if (input.nameAliases !== undefined)
+        await replaceRecipeNameAliases(client, draftId, input.nameAliases);
       await saveRecipeFacts(client, draftId, input);
       await replaceCategories(client, draftId, tenantId, input.categoryPublicIds);
       await client.query(
@@ -1735,8 +1747,12 @@ function parseRecipeDraftInput(value: unknown): RecipeDraftInput | null {
     categoryPublicIds === null
   )
     return null;
+  const nameAliases: string[] | null | undefined =
+    body.nameAliases === undefined ? undefined : parseRecipeNameAliases(body.nameAliases);
   const facts: RecipeFactsInput | null = parseRecipeFactsInput(body);
-  return facts === null ? null : { title, summary, categoryPublicIds, ...facts };
+  return facts === null || nameAliases === null
+    ? null
+    : { title, summary, categoryPublicIds, nameAliases, ...facts };
 }
 
 function parseRecipeMetadataInput(value: unknown): RecipeMetadataInput | null {
@@ -1797,6 +1813,11 @@ async function createDraftFromPublished(
     [publishedId, principalId],
   );
   const draftId: string = revision.rows[0]!.id;
+  await client.query(
+    `INSERT INTO recipe_revision_name_alias (recipe_revision_id, alias, sort_order)
+     SELECT $1, alias, sort_order FROM recipe_revision_name_alias WHERE recipe_revision_id = $2`,
+    [draftId, publishedId],
+  );
   await client.query(
     `INSERT INTO recipe_revision_media (recipe_revision_id, media_asset_id, usage_kind, sort_order)
      SELECT $1, media_asset_id, usage_kind, sort_order FROM recipe_revision_media WHERE recipe_revision_id = $2`,
@@ -1975,7 +1996,7 @@ async function draftForRecipe(
 }
 
 function draftSelectSql(condition: string): string {
-  return `SELECT ${recipeImageSql('revision')}, recipe.public_id, recipe.slug, revision.title, revision.summary, ${recipeFactsSql('revision', 'published')},
+  return `SELECT ${recipeImageSql('revision')}, recipe.public_id, recipe.slug, revision.title, revision.summary, ${recipeNameAliasesSql('revision')} AS name_aliases, ${recipeFactsSql('revision', 'published')},
     COALESCE(array_agg(category.public_id) FILTER (WHERE category.public_id IS NOT NULL), '{}') AS category_public_ids,
     recipe.visibility_override, recipe.discoverability_override, recipe.is_featured,
     tenant.default_recipe_visibility, tenant.default_recipe_discoverability,
@@ -2011,6 +2032,7 @@ function draftResponse(row: DraftRow): object {
     title: row.title,
     summary: row.summary,
     categoryPublicIds: row.category_public_ids,
+    nameAliases: row.name_aliases,
     visibilityOverride: row.visibility_override,
     discoverabilityOverride: row.discoverability_override,
     isFeatured: row.is_featured,
@@ -2044,6 +2066,7 @@ function revisionSnapshotResponse(row: RevisionSnapshotRow): object {
     publishedAt: row.published_at.toISOString(),
     title: row.title,
     summary: row.summary,
+    nameAliases: row.name_aliases,
   };
 }
 function tokenHash(token: string): Buffer {

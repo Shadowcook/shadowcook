@@ -1,3 +1,4 @@
+import { recipeNameAliasesSql } from './recipe-name-aliases.js';
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
@@ -374,13 +375,14 @@ async function recipeForGrant(
       summary: string | null;
       slug: string;
       revision_id: string;
+      name_aliases: string[];
     }
   >(
     `WITH RECURSIVE subtree AS (
        SELECT id FROM category WHERE tenant_id = $1 AND ($3 = 'TENANT' OR public_id = $2)
        UNION SELECT category.id FROM category INNER JOIN subtree ON category.parent_id = subtree.id
      )
-     SELECT recipe.public_id, recipe.slug, revision.id AS revision_id, revision.title, revision.summary, ${recipeFactsSql('revision')}
+     SELECT recipe.public_id, recipe.slug, revision.id AS revision_id, revision.title, revision.summary, ${recipeNameAliasesSql('revision')} AS name_aliases, ${recipeFactsSql('revision')}
      FROM ordinary_recipe AS recipe INNER JOIN recipe_revision AS revision ON revision.id = recipe.published_revision_id
      LEFT JOIN recipe_revision_category ON recipe_revision_category.recipe_revision_id = revision.id
      WHERE recipe.deleted_at IS NULL AND recipe.tenant_id = $1 AND recipe.public_id = $4 AND (
@@ -419,6 +421,7 @@ async function recipeForGrant(
     slug: recipe.slug,
     title: recipe.title,
     summary: recipe.summary,
+    nameAliases: recipe.name_aliases,
     metadata: recipe.metadata,
     diet: recipe.diet,
     createdAt: recipe.createdAt,
@@ -466,7 +469,7 @@ async function scopedRecipe(
 
 async function revisionContents(pool: Pool, revisionId: string): Promise<unknown> {
   const revision = await pool.query(
-    `SELECT public_id, version, status, published_at, title, summary, ${recipeMetadataSql('recipe_revision')}
+    `SELECT public_id, version, status, published_at, title, summary, ${recipeNameAliasesSql('recipe_revision')} AS name_aliases, ${recipeMetadataSql('recipe_revision')}
      FROM recipe_revision WHERE id = $1`,
     [revisionId],
   );

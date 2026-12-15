@@ -6207,7 +6207,7 @@ paths:
     post:
       operationId: modelContextProtocol
       summary: Serves authenticated Shadowcook Model Context Protocol tools.
-      description: Active OAuth access tokens and service-account bearer tokens are accepted. Tools can search recipes and create or modify drafts; none publish or delete recipes. The public web proxy serves this endpoint at /api/mcp and through the direct /mcp alias. OAuth discovery advertises the canonical resource at PUBLIC_API_ORIGIN/mcp. The tools/list input schemas represent nullable fields with anyOf containing separate non-null and null branches; UUID formats remain on string branches. Recipe summary and unit equivalenceAmount/referenceUnitPublicId remain optional and accept explicit null. Tool argument objects have additionalProperties set to false.
+      description: Active OAuth access tokens and service-account bearer tokens are accepted. Tools can search recipes and create or modify drafts; none publish or delete recipes. The public web proxy serves this endpoint at /api/mcp and through the direct /mcp alias. OAuth discovery advertises the canonical resource at PUBLIC_API_ORIGIN/mcp. The tools/list input schemas represent nullable fields with anyOf containing separate non-null and null branches; UUID formats remain on string branches. Recipe summary and unit equivalenceAmount/referenceUnitPublicId remain optional and accept explicit null. Recipe draft creation and update accept the optional nameAliases array described in RecipeNameAliases. Omitting it on update preserves the names. Tool argument objects have additionalProperties set to false.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -6707,7 +6707,7 @@ paths:
         - name: recipeFilter
           in: query
           required: false
-          description: Accent-insensitive recipe filter for titles and summaries. Non-alphanumeric ASCII characters are word separators. The recipes response contains all matching accessible discoverable recipes regardless of featured state; the frontpage response remains limited to matching featured recipes. Exact title, title phrase, title token, summary phrase, and summary token matches are returned in that order.
+          description: Accent-insensitive recipe filter for titles, alternate names, and summaries. Non-alphanumeric ASCII characters are word separators. The recipes response contains all matching accessible discoverable recipes regardless of featured state; the frontpage response remains limited to matching featured recipes. The best match determines rank. Exact name, name phrase, name token, summary phrase, and summary token matches are returned in that order.
           schema: { type: string, maxLength: 200 }
         - name: diet
           in: query
@@ -7471,7 +7471,7 @@ paths:
         - name: filter
           in: query
           required: false
-          description: Accent-insensitive recipe filter for titles and summaries. Non-alphanumeric ASCII characters are word separators. Exact title, title phrase, title token, summary phrase, and summary token matches are returned in that order.
+          description: Accent-insensitive recipe filter for titles, alternate names, and summaries. Non-alphanumeric ASCII characters are word separators. The best match determines rank. Exact name, name phrase, name token, summary phrase, and summary token matches are returned in that order.
           schema: { type: string, maxLength: 200 }
       responses:
         default: { $ref: '#/components/responses/UnexpectedError' }
@@ -8218,7 +8218,7 @@ paths:
         - name: search
           in: query
           required: false
-          description: Accent-insensitive title search. Non-alphanumeric ASCII characters are word separators.
+          description: Accent-insensitive search of titles and alternate names from the current draft or published revision. Non-alphanumeric ASCII characters are word separators.
           schema: { type: string, maxLength: 200 }
       responses:
         default: { $ref: '#/components/responses/UnexpectedError' }
@@ -10506,7 +10506,19 @@ components:
       type: object
       additionalProperties: false
       required:
-        [publicId, slug, title, summary, metadata, diet, createdAt, updatedAt, variants, steps]
+        [
+          publicId,
+          slug,
+          title,
+          summary,
+          nameAliases,
+          metadata,
+          diet,
+          createdAt,
+          updatedAt,
+          variants,
+          steps,
+        ]
       properties:
         metadata: { $ref: '#/components/schemas/RecipeContentMetadata' }
         diet: { $ref: '#/components/schemas/RecipeDiet' }
@@ -10516,6 +10528,7 @@ components:
         slug: { type: string }
         title: { type: string }
         summary: { type: [string, 'null'] }
+        nameAliases: { $ref: '#/components/schemas/RecipeNameAliases' }
         variants:
           type: array
           items: { $ref: '#/components/schemas/AiContextVariant' }
@@ -10594,6 +10607,7 @@ components:
           published_at,
           title,
           summary,
+          name_aliases,
           metadata,
           diet,
           categories,
@@ -10609,6 +10623,7 @@ components:
         published_at: { type: [string, 'null'], format: date-time }
         title: { type: string }
         summary: { type: [string, 'null'] }
+        name_aliases: { $ref: '#/components/schemas/RecipeNameAliases' }
         categories:
           type: array
           items:
@@ -10885,6 +10900,9 @@ components:
         status: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
         title: { type: string }
         summary: { type: [string, 'null'] }
+        name_aliases:
+          $ref: '#/components/schemas/RecipeNameAliases'
+          description: Older version 1 archives may omit this field.
         version: { type: integer, minimum: 1 }
         author_display_name:
           {
@@ -11380,6 +11398,15 @@ components:
           type: [string, 'null']
           maxLength: 4000
           description: Authored free text, including line breaks. Empty or whitespace-only input clears this field. No catalogue association.
+    RecipeNameAliases:
+      type: array
+      maxItems: 20
+      items:
+        type: string
+        minLength: 1
+        maxLength: 240
+        pattern: '^[^\r\n\x00]*[^\s\x00][^\r\n\x00]*$'
+      description: Authored alternate names for recipe search, in editor order. Writes trim names and remove duplicate strings.
     RecipeDraftInput:
       description: Top-level metadata and diet project the selected variant, or the default variant when no selection exists. Legacy recipe writes of these fields update the default variant only.
       type: object
@@ -11390,6 +11417,9 @@ components:
         diet: { $ref: '#/components/schemas/RecipeDiet' }
         title: { type: string, minLength: 1, maxLength: 240 }
         summary: { type: string, maxLength: 2000 }
+        nameAliases:
+          $ref: '#/components/schemas/RecipeNameAliases'
+          description: Omitting this field preserves the current names. An empty array clears them.
         categoryPublicIds:
           type: array
           items: { type: string, format: uuid }
@@ -11421,6 +11451,9 @@ components:
         diet: { $ref: '#/components/schemas/RecipeDiet' }
         title: { type: string, minLength: 1, maxLength: 240 }
         summary: { type: string, maxLength: 2000 }
+        nameAliases:
+          $ref: '#/components/schemas/RecipeNameAliases'
+          description: Omitting this field creates the recipe without alternate names.
         categoryPublicIds:
           type: array
           items: { type: string, format: uuid }
@@ -11438,6 +11471,7 @@ components:
           slug,
           title,
           summary,
+          nameAliases,
           categoryPublicIds,
           visibilityOverride,
           discoverabilityOverride,
@@ -11465,6 +11499,7 @@ components:
         slug: { type: string }
         title: { type: string }
         summary: { type: [string, 'null'] }
+        nameAliases: { $ref: '#/components/schemas/RecipeNameAliases' }
         categoryPublicIds: { type: array, items: { type: string, format: uuid } }
         visibilityOverride: { type: [string, 'null'], enum: [PRIVATE, MEMBERS_ONLY, PUBLIC, null] }
         discoverabilityOverride: { type: [string, 'null'], enum: [DISCOVERABLE, UNLISTED, null] }
@@ -11497,6 +11532,7 @@ components:
           publishedAt,
           title,
           summary,
+          nameAliases,
           metadata,
           diet,
           createdAt,
@@ -11519,6 +11555,7 @@ components:
         createdAt: { $ref: '#/components/schemas/RecipeCreatedAt' }
         updatedAt: { $ref: '#/components/schemas/RecipeUpdatedAt' }
         summary: { type: [string, 'null'] }
+        nameAliases: { $ref: '#/components/schemas/RecipeNameAliases' }
         categories:
           type: array
           items: { $ref: '#/components/schemas/RecipeRevisionCategory' }

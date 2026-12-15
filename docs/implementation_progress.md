@@ -334,3 +334,8 @@ Implemented capabilities are documented in [ARCHITECTURE.md](ARCHITECTURE.md). U
 ### Asynchronous administrative email recovery
 
 - [Destructive operations and account recovery](ARCHITECTURE.md#destructive-operations-and-account-recovery): administrator issuance now sends a one-hour recipient confirmation link. Completion runs independently of operator sessions, atomically changes the email, revokes access and records recipient confirmation. Localized dialogs, public confirmation page, additive migration and OpenAPI replace the token-relay workflow.
+
+### Alternate recipe names
+
+- Added revisioned alternate names to the localized recipe editor, recipe search and link search, revision history, AI readers, and cookbook export (architecture: [Recipe editor](ARCHITECTURE.md#recipe-editor)).
+- The recipe editor displays alternate names as individually editable and removable items, with an add field, keyboard entry, and duplicate feedback.

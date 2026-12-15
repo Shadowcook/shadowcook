@@ -1,0 +1,132 @@
+.recipe-editor .recipe-name-aliases {
+  min-inline-size: 0;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem 1rem;
+  border-radius: 0.5rem;
+  background: #fffdf9;
+}
+
+.recipe-name-aliases__intro {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+}
+
+.recipe-name-aliases__intro p,
+.recipe-name-aliases__issue {
+  margin: 0;
+}
+
+.recipe-name-aliases__count {
+  color: #685b52;
+  font:
+    0.78rem Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.recipe-name-aliases__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recipe-name-aliases__list li {
+  display: flex;
+  max-inline-size: 100%;
+  border: 1px solid #e0cbbb;
+  border-radius: 0.5rem;
+  background: #f7ede3;
+}
+
+.recipe-name-aliases__list li[data-editing='true'] {
+  border-color: #bf4c2d;
+  background: #f9e4d8;
+}
+
+.recipe-name-aliases__list button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-block-size: 2rem;
+  color: #693e30;
+  background: transparent;
+  letter-spacing: normal;
+}
+
+.recipe-name-aliases__list button:hover {
+  background: #f0ded0;
+}
+
+.recipe-name-aliases__list button:focus-visible {
+  outline: 2px solid #a53d25;
+  outline-offset: -2px;
+}
+
+.recipe-name-aliases__list .recipe-name-aliases__edit {
+  min-inline-size: 0;
+  padding: 0.35rem 0.55rem 0.35rem 0.65rem;
+  border-radius: 0.45rem 0 0 0.45rem;
+  text-align: start;
+  font-weight: 600;
+}
+
+.recipe-name-aliases__edit span {
+  overflow-wrap: anywhere;
+}
+
+.recipe-name-aliases__edit svg {
+  flex: none;
+  font-size: 0.7rem;
+}
+
+.recipe-name-aliases__list .recipe-name-aliases__remove {
+  flex: none;
+  min-inline-size: 2rem;
+  padding: 0.25rem;
+  border-inline-start: 1px solid #e0cbbb;
+  border-radius: 0 0.45rem 0.45rem 0;
+}
+
+.recipe-name-aliases__entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.recipe-name-aliases__entry input {
+  flex: 1 1 9rem;
+  min-inline-size: 0;
+  font:
+    0.9rem Arial,
+    sans-serif;
+}
+
+.recipe-name-aliases__entry input[aria-invalid='true'] {
+  border-color: #a53d25;
+}
+
+.recipe-name-aliases__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.recipe-name-aliases__actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.recipe-name-aliases__issue {
+  color: #a53d25;
+  font:
+    0.82rem Arial,
+    sans-serif;
+}
