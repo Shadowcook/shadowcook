@@ -15,6 +15,7 @@ ARG PUBLIC_WEB_ORIGIN
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=${PNPM_HOME}:${PATH}
+ENV PNPM_CONFIG_UPDATE_NOTIFIER=false
 ENV PUBLIC_WEB_ORIGIN=${PUBLIC_WEB_ORIGIN}
 ENV NODE_OPTIONS=--max-old-space-size=512
 
@@ -26,7 +27,7 @@ COPY apps/development-tools/package.json apps/development-tools/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/db/package.json packages/db/package.json
 
-RUN npm install --global "$(node -p "require('./package.json').packageManager")"
+RUN npm install --global --no-update-notifier "$(node -p "require('./package.json').packageManager")"
 RUN pnpm install --frozen-lockfile
 
 COPY apps apps

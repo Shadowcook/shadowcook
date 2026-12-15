@@ -130,7 +130,9 @@ The script fetches the requested Git ref, resolves its commit, and stores the
 full commit hash in both `SHADOWCOOK_SOURCE_REF` and `SHADOWCOOK_BUILD_COMMIT`.
 It passes the commit, Compose project name, and `PUBLIC_WEB_ORIGIN` explicitly to the Docker Compose
 build, rebuilds both application images, and recreates changed containers. The
-web footer displays that commit. If the build or container update fails, the script restores the
+web footer displays that commit. The build uses plain progress output by default.
+Set `COMPOSE_PROGRESS` in the shell when invoking the script to select another
+output mode. If the build or container update fails, the script restores the
 previous `.env` file. Use a full commit hash or immutable release tag for
 repeatable production deployments. After every successful recreation, it
 removes unused images carrying `net.shadowcook.project=<current-project>`.
