@@ -177,7 +177,7 @@ verify_shadowcook_image_label() {
   fi
 }
 
-docker compose build \
+COMPOSE_PROGRESS="${COMPOSE_PROGRESS:-plain}" docker compose build \
   --build-arg "SHADOWCOOK_BUILD_COMMIT=${build_commit}" \
   --build-arg "SHADOWCOOK_BUILD_PROJECT=${project_name}" \
   --build-arg "PUBLIC_WEB_ORIGIN=${public_web_origin}"

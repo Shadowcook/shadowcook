@@ -3,6 +3,9 @@
   "version": "2.3.0",
   "private": true,
   "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": "^26.0.0"
+  },
   "scripts": {
     "build": "npm --prefix packages/db run build && npm --prefix apps/api run build && npm --prefix apps/web run build",
     "check": "npm --prefix packages/db run check && npm --prefix apps/api run check && npm --prefix apps/development-tools run check && npm --prefix apps/web run check",

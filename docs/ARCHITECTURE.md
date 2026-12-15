@@ -4,7 +4,7 @@
 
 Shadowcook is a multi-tenant cookbook platform. Ingredients and preparation instructions are associated with individual steps and displayed side by side.
 
-- Runtime: Node.js LTS and TypeScript.
+- Runtime: Node.js 26 LTS and TypeScript.
 - Workspace: pnpm monorepo.
 - Web: Astro server rendering, React islands, vanilla CSS, and bundled Font Awesome packages.
 - API: Fastify with explicit request validation. Portable recipe documents use JSON Schema validation through Ajv.
