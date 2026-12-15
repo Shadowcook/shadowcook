@@ -1,3 +1,4 @@
+import { recipeNameAliasesSql } from './recipe-name-aliases.js';
 import type { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
 import { unitTranslationsSql } from '../unit-translations.js';
 import { revisionContributorNamesSql } from './recipe-contributors.js';
@@ -91,7 +92,8 @@ export async function loadCookbookExport(pool: Pool, tenantId: string): Promise<
     >(
       client,
       `SELECT revision.public_id, recipe.public_id AS recipe_public_id,
-        revision.revision_no, revision.status, revision.title, revision.summary, revision.version, ${recipeMetadataSql('revision')},
+        revision.revision_no, revision.status, revision.title, revision.summary, revision.version,
+        ${recipeNameAliasesSql('revision')} AS name_aliases, ${recipeMetadataSql('revision')},
         COALESCE(user_account.display_name, service_account.name) AS author_display_name,
         ${revisionContributorNamesSql()} AS contributor_display_names,
         revision.created_at, revision.published_at,

@@ -6,6 +6,7 @@ export interface JsonSchema {
   maximum?: number;
   exclusiveMinimum?: number;
   maxLength?: number;
+  maxItems?: number;
   format?: string;
   additionalProperties?: boolean;
   required?: string[];
@@ -33,6 +34,7 @@ const recipeSchema: JsonSchema = {
     title: stringSchema,
     slug: stringSchema,
     summary: nullableSchema({ type: 'string' }),
+    nameAliases: { type: 'array', maxItems: 20, items: { ...stringSchema, maxLength: 240 } },
     categoryPublicIds: { type: 'array', items: uuidSchema },
     isFeatured: { type: 'boolean' },
     diet: nullableSchema({ type: 'string', enum: ['VEGAN', 'VEGETARIAN', 'OMNI'] }),

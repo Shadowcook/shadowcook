@@ -177,6 +177,7 @@ function recipeInput(input: Record<string, unknown>): Record<string, unknown> {
     diet: input.diet,
     title: input.title,
     summary: input.summary ?? null,
+    nameAliases: input.nameAliases,
     slug: input.slug,
     categoryPublicIds: input.categoryPublicIds ?? [],
     visibilityOverride: input.visibilityOverride ?? null,
