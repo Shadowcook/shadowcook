@@ -626,7 +626,10 @@ export function registerCookbookRoutes(api: FastifyInstance, pool: Pool): void {
         pool,
         recipe.tenant_id,
         principalId,
-        detailSteps.map((step: RecipeStepRow): string => step.instruction),
+        [
+          recipe.summary ?? '',
+          ...detailSteps.map((step: RecipeStepRow): string => step.instruction),
+        ],
       );
       return reply.send({
         image_url: recipe.image_url,

@@ -4,6 +4,8 @@ import { aggregateShoppingList, formatShoppingListAmount } from './shopping-list
 import type { AggregatedAmount, ShoppingListItem } from './shopping-list.ts';
 import type { RecipeDetail, RecipeVariant } from './types.ts';
 import { createRecipePdfDiet } from './recipe-pdf-diet.ts';
+import { recipePdfReferenceText, type RecipePdfLinkContext } from './recipe-pdf-links.ts';
+import { recipeReferencePattern } from './recipe-references.ts';
 
 const coverWidth: number = 515.28;
 
@@ -11,6 +13,7 @@ export function createRecipePdfCover(
   recipe: RecipeDetail,
   text: Translation,
   imageDataUrl?: string,
+  linkContext?: RecipePdfLinkContext,
 ): Content[] {
   const items: ShoppingListItem[] = aggregateShoppingList(recipe);
   const content: Content[] = [
@@ -59,7 +62,14 @@ export function createRecipePdfCover(
   }
 
   if (recipe.summary !== null && recipe.summary.length > 0) {
-    content.push({ text: recipe.summary, fontSize: 11, margin: [0, 0, 0, 22] });
+    content.push({
+      text:
+        recipe.summary.search(recipeReferencePattern) !== -1
+          ? recipePdfReferenceText(recipe.summary, recipe.recipe_links ?? [], linkContext)
+          : recipe.summary,
+      fontSize: 11,
+      margin: [0, 0, 0, 22],
+    });
   }
   if (items.length > 0) {
     const columnCount: number = items.length > 30 ? 3 : items.length > 12 ? 2 : 1;

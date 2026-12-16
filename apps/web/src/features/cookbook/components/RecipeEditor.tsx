@@ -9,6 +9,8 @@ import AdminIcon from '../../../components/AdminIcon';
 import MessageDialog from '../../../components/MessageDialog';
 import RecipeCategorySelector from './RecipeCategorySelector';
 import RecipeStepsEditor from './RecipeStepsEditor';
+import RecipeReferenceEditor from './RecipeReferenceEditor';
+import { useRecipeReferenceTitles } from './useRecipeReferenceTitles';
 import type { RecipeStepsEditorHandle } from './RecipeStepsEditor';
 import RecipeVariantsEditor from './RecipeVariantsEditor';
 import RecipeShareDialog from './RecipeShareDialog';
@@ -98,6 +100,8 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
   const stepsEditor: RefObject<RecipeStepsEditorHandle | null> =
     useRef<RecipeStepsEditorHandle | null>(null);
   const [stepsActionsContainer, setStepsActionsContainer] = useState<HTMLDivElement | null>(null);
+  const summaryReferenceTitles: ReturnType<typeof useRecipeReferenceTitles> =
+    useRecipeReferenceTitles(properties.tenantSlug, [form.summary]);
   const draftFormId: string = useId();
   const publishHintId: string = useId();
   const [isSavingImage, setIsSavingImage] = useState<boolean>(false);
@@ -556,16 +560,20 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
             {text.recipeEditor.recipeTitle}
             <input value={form.title} onChange={changeTitle} maxLength={240} required autoFocus />
           </label>
-          <label>
-            {text.recipeEditor.summary}
-            <textarea
+          <div className="recipe-editor__summary">
+            <span>{text.recipeEditor.summary}</span>
+            <RecipeReferenceEditor
+              tenantSlug={properties.tenantSlug}
+              text={text}
+              label={text.recipeEditor.summary}
               value={form.summary}
-              onChange={(event: ChangeEvent<HTMLTextAreaElement>): void =>
-                setForm({ ...form, summary: event.currentTarget.value })
+              titles={summaryReferenceTitles}
+              onChange={(summary: string): void =>
+                setForm((current: RecipeForm): RecipeForm => ({ ...current, summary }))
               }
               maxLength={2000}
             />
-          </label>
+          </div>
           <RecipeNameAliasesField
             text={text}
             value={form.alternateNames}

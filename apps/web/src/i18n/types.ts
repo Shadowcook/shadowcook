@@ -758,6 +758,7 @@ export interface Translation {
     searchRecipes: string;
     noRecipesFound: string;
     recipeLinkPicker: string;
+    unavailableRecipeLink: string;
     createIngredient: string;
     createIngredientDescription: string;
     ingredientAliases: string;

@@ -278,29 +278,61 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
   });
   api.get('/cookbook/tenants/:tenantSlug/editor-catalogue/recipes', async (request, reply) => {
     const tenantSlug: string = (request.params as { tenantSlug: string }).tenantSlug;
-    const tenantId: string | null = await requireTenantPermission(
+    const tenantId: string | null = await requireTenantAnyPermission(
       pool,
       request,
       reply,
       tenantSlug,
-      'recipe:update',
+      ['recipe:create', 'recipe:update'],
     );
     if (tenantId === null) return;
-    const query = request.query as { search?: unknown };
+    const query = request.query as { search?: unknown; publicIds?: unknown };
+    const publicIds: string[] | null =
+      typeof query.publicIds === 'string' ? query.publicIds.split(',') : null;
+    if (
+      query.publicIds !== undefined &&
+      (publicIds === null ||
+        publicIds.length > 100 ||
+        publicIds.some((id: string): boolean => !uuidPattern.test(id)))
+    ) {
+      return reply
+        .code(400)
+        .send({ code: 'INVALID_RECIPE_REFERENCES', error: 'Invalid recipe references.' });
+    }
     const search: string =
-      typeof query.search === 'string' ? query.search.trim().slice(0, 200) : '';
-    const recipes = await pool.query<EditorRecipeRow>(
-      `SELECT recipe.public_id, recipe_revision.title
+      publicIds === null && typeof query.search === 'string'
+        ? query.search.trim().slice(0, 200)
+        : '';
+    const principal = await currentAuthenticatedPrincipal(pool, request);
+    const recipes: QueryResult<EditorRecipeRow> = await pool.query<EditorRecipeRow>(
+      `WITH permissions AS (
+         SELECT COALESCE(bool_or(permission.permission_code = 'recipe:update'), false) AS can_update,
+                COALESCE(bool_or(permission.permission_code = 'recipe:visibility-update'), false) AS can_read_private
+         FROM tenant_membership_role AS role
+         INNER JOIN tenant_role_permission AS permission ON permission.tenant_role_id = role.tenant_role_id
+         WHERE role.tenant_id = $1 AND role.principal_id = $4
+       )
+       SELECT recipe.public_id, recipe_revision.title
        FROM ordinary_recipe AS recipe
-       INNER JOIN recipe_revision ON recipe_revision.id = COALESCE(recipe.draft_revision_id, recipe.published_revision_id)
+       INNER JOIN tenant ON tenant.id = recipe.tenant_id
+       CROSS JOIN permissions
+       INNER JOIN recipe_revision ON recipe_revision.id = CASE WHEN permissions.can_update
+         THEN COALESCE(recipe.draft_revision_id, recipe.published_revision_id)
+         ELSE recipe.published_revision_id
+       END
        WHERE recipe.deleted_at IS NULL AND recipe.tenant_id = $1
-         AND recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, NULL, $2) < 3
+         AND (permissions.can_update OR permissions.can_read_private
+           OR COALESCE(recipe.visibility_override, tenant.default_recipe_visibility) <> 'PRIVATE')
+         AND CASE WHEN $3::uuid[] IS NULL
+           THEN recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, NULL, $2) < 3
+           ELSE recipe.public_id = ANY($3)
+         END
        ORDER BY recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, NULL, $2),
-                recipe_revision.title
+                recipe_revision.title, recipe.public_id
        LIMIT 100`,
-      [tenantId, search],
+      [tenantId, search, publicIds, principal?.principal_id ?? null],
     );
-    return reply.send({
+    return reply.header('Cache-Control', 'no-store').send({
       recipes: recipes.rows.map((recipe: EditorRecipeRow) => ({
         publicId: recipe.public_id,
         title: recipe.title,

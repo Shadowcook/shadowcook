@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import RecipeSteps from './RecipeSteps';
+import RecipeInstruction from './RecipeInstruction';
 import RecipeMetadata from './RecipeMetadata';
 import type { Translation } from '../../../i18n';
 import AdminIcon from '../../../components/AdminIcon';
@@ -51,7 +52,15 @@ export default function RecipeDetailView({
     notesScope,
   );
   const summary: JSX.Element | null =
-    recipe.summary === null ? null : <p className="recipe-detail__summary">{recipe.summary}</p>;
+    recipe.summary === null ? null : (
+      <p className="recipe-detail__summary">
+        <RecipeInstruction
+          instruction={recipe.summary}
+          recipeLinks={recipe.recipe_links ?? []}
+          tenantSlug={tenantSlug}
+        />
+      </p>
+    );
   const visibleVariants: RecipeVariant[] = recipe.variants.filter(
     (variant: RecipeVariant): boolean => variant.is_default || variant.is_visible,
   );

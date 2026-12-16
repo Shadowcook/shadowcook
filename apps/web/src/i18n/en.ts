@@ -808,6 +808,7 @@ export const en: Translation = {
     searchRecipes: 'Search recipes',
     noRecipesFound: 'No recipes found.',
     recipeLinkPicker: 'Insert recipe link',
+    unavailableRecipeLink: 'Unavailable recipe',
     createIngredient: 'Add ingredient',
     createIngredientDescription:
       'Add this ingredient to this cookbook and optionally enter alternative names.',

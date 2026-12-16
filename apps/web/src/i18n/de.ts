@@ -841,6 +841,7 @@ export const de: Translation = {
     searchRecipes: 'Rezepte suchen',
     noRecipesFound: 'Keine Rezepte gefunden.',
     recipeLinkPicker: 'Rezeptlink einfügen',
+    unavailableRecipeLink: 'Rezept nicht verfügbar',
     createIngredient: 'Zutat anlegen',
     createIngredientDescription:
       'Füge diese Zutat diesem Kochbuch hinzu und hinterlege bei Bedarf alternative Namen.',
