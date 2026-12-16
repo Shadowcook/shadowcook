@@ -1,0 +1,39 @@
+.recipe-markdown {
+  overflow-wrap: anywhere;
+}
+.recipe-markdown > :first-child {
+  margin-top: 0;
+}
+.recipe-markdown > :last-child {
+  margin-bottom: 0;
+}
+.recipe-markdown > * + * {
+  margin-top: 0.65em;
+}
+.recipe-markdown pre,
+.recipe-markdown table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.recipe-markdown table {
+  display: block;
+  border-collapse: collapse;
+}
+.recipe-markdown th,
+.recipe-markdown td {
+  padding: 0.25em 0.5em;
+  border: 1px solid currentColor;
+}
+.recipe-markdown h2,
+.recipe-markdown h3 {
+  margin-bottom: 0.35em;
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1.25;
+}
+.recipe-markdown h2 {
+  font-size: 1.35em;
+}
+.recipe-markdown h3 {
+  font-size: 1.15em;
+}

@@ -1,4 +1,5 @@
 ---
+import { recipeMarkdownText } from '../model/recipe-markdown';
 import BuildFooter from '../../../components/BuildFooter.astro';
 import Favicon from '../../../components/Favicon.astro';
 import HeadBar from '../../../components/HeadBar';
@@ -90,7 +91,9 @@ function pageHref(page: number): string {
                         <div class="recipe-card__categories">
                           <span>{recipe.cookbook_name}</span>
                         </div>
-                        {recipe.summary === null ? null : <p>{recipe.summary}</p>}
+                        {recipe.summary === null ? null : (
+                          <p>{recipeMarkdownText(recipe.summary)}</p>
+                        )}
                       </a>
                     </article>
                   ))}

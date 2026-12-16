@@ -9,7 +9,9 @@ import AdminIcon from '../../../components/AdminIcon';
 import MessageDialog from '../../../components/MessageDialog';
 import RecipeCategorySelector from './RecipeCategorySelector';
 import RecipeStepsEditor from './RecipeStepsEditor';
-import RecipeReferenceEditor from './RecipeReferenceEditor';
+import RecipeReferenceEditor, { type RecipeFormattingTarget } from './RecipeReferenceEditor';
+import RecipeMarkdownToolbar from './RecipeMarkdownToolbar';
+import type { MarkdownFormat } from '../model/recipe-markdown-format';
 import { useRecipeReferenceTitles } from './useRecipeReferenceTitles';
 import type { RecipeStepsEditorHandle } from './RecipeStepsEditor';
 import RecipeVariantsEditor from './RecipeVariantsEditor';
@@ -28,6 +30,8 @@ import { recipeCreationCategoryId } from '../model/recipe-creation';
 import { recipeRequestError } from '../model/recipe-request-error';
 import { useRecipeSlugAvailability } from '../model/use-recipe-slug-availability';
 import type { RecipeSlugStatus } from '../model/use-recipe-slug-availability';
+
+type RecipeEditorTab = 'recipe' | 'steps' | 'variants' | 'revisions';
 
 interface RecipeEditorProperties {
   locale: Locale;
@@ -106,7 +110,8 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
   const publishHintId: string = useId();
   const [isSavingImage, setIsSavingImage] = useState<boolean>(false);
   const isBusy: boolean = isSaving || isSavingSteps || isSavingImage;
-  const [tab, setTab] = useState<'recipe' | 'steps' | 'variants' | 'revisions'>('recipe');
+  const [tab, setTab] = useState<RecipeEditorTab>('recipe');
+  const [formattingTarget, setFormattingTarget] = useState<RecipeFormattingTarget | null>(null);
   const [variantsVersion, setVariantsVersion] = useState<number>(0);
   const [shareLinks, setShareLinks] = useState<RecipeShareLink[]>([]);
   const [isShareDialogOpen, setIsShareDialogOpen] = useState<boolean>(false);
@@ -133,6 +138,12 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
         );
   const publishHint: string = getPublishHint();
   const canPublish: boolean = showsPublishAction && publishHint.length === 0;
+
+  function changeTab(nextTab: RecipeEditorTab): void {
+    if (nextTab === tab) return;
+    setFormattingTarget(null);
+    setTab(nextTab);
+  }
 
   function getPublishHint(): string {
     if (!showsPublishAction) return '';
@@ -245,7 +256,7 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
       return;
     }
     if (alternateNames.issue !== null) {
-      setTab('recipe');
+      changeTab('recipe');
       setErrorMessage(text.recipeEditor[alternateNames.issue]);
       return;
     }
@@ -409,21 +420,21 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
           <button
             type="button"
             className={tab === 'recipe' ? '' : 'button--secondary'}
-            onClick={(): void => setTab('recipe')}
+            onClick={(): void => changeTab('recipe')}
           >
             {text.recipeEditor.recipe}
           </button>
           <button
             type="button"
             className={tab === 'steps' ? '' : 'button--secondary'}
-            onClick={(): void => setTab('steps')}
+            onClick={(): void => changeTab('steps')}
           >
             {text.recipeEditor.steps}
           </button>
           <button
             type="button"
             className={tab === 'variants' ? '' : 'button--secondary'}
-            onClick={(): void => setTab('variants')}
+            onClick={(): void => changeTab('variants')}
           >
             {text.recipeEditor.variants}
           </button>
@@ -431,7 +442,7 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
             <button
               type="button"
               className={tab === 'revisions' ? '' : 'button--secondary'}
-              onClick={(): void => setTab('revisions')}
+              onClick={(): void => changeTab('revisions')}
             >
               {text.recipeEditor.revisions}
             </button>
@@ -474,6 +485,13 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
             </button>
           ) : null}
         </div>
+        {tab === 'recipe' || tab === 'steps' ? (
+          <RecipeMarkdownToolbar
+            text={text.markdownFormat}
+            disabled={isBusy || formattingTarget === null}
+            onFormat={(format: MarkdownFormat): void => formattingTarget?.current?.format(format)}
+          />
+        ) : null}
         {recipe === null ? null : (
           <div className="recipe-editor-action-bar__secondary">
             {recipe.hasPublishedRevision ? (
@@ -563,6 +581,7 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
           <div className="recipe-editor__summary">
             <span>{text.recipeEditor.summary}</span>
             <RecipeReferenceEditor
+              setFormattingTarget={setFormattingTarget}
               tenantSlug={properties.tenantSlug}
               text={text}
               label={text.recipeEditor.summary}
@@ -684,6 +703,7 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
             onDraftChanged={markDraftChanged}
             variantsVersion={variantsVersion}
             actionsContainer={stepsActionsContainer}
+            setFormattingTarget={setFormattingTarget}
             isBusy={isSaving}
             onBusyChanged={setIsSavingSteps}
             onPendingChanges={setHasPendingSteps}

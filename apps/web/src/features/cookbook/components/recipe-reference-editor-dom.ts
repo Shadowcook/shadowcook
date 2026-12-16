@@ -92,3 +92,63 @@ export function deleteAdjacentRecipeReference(editor: HTMLElement, backwards: bo
   if (!document.execCommand('delete')) target.deleteContents();
   return true;
 }
+
+export function recipeReferenceSelection(
+  editor: HTMLDivElement,
+  range: Range,
+): {
+  start: number;
+  end: number;
+} {
+  const prefix: Range = document.createRange();
+  prefix.selectNodeContents(editor);
+  function offsetAt(node: Node, offset: number): number {
+    prefix.setEnd(node, offset);
+    const contents: DocumentFragment = prefix.cloneContents();
+    // A selected trailing line break belongs to the prefix, not to the editor's placeholder.
+    if (contents.lastChild?.nodeName === 'BR') contents.append(document.createTextNode(''));
+    return readRecipeReferenceText(contents).length;
+  }
+  return {
+    start: offsetAt(range.startContainer, range.startOffset),
+    end: offsetAt(range.endContainer, range.endOffset),
+  };
+}
+
+export function selectRecipeReferenceText(
+  editor: HTMLDivElement,
+  start: number,
+  end: number,
+): void {
+  const range: Range = document.createRange();
+  function setBoundary(offset: number, isStart: boolean): void {
+    let remaining: number = offset;
+    for (const [index, node] of Array.from(editor.childNodes).entries()) {
+      if (node instanceof Text) {
+        if (remaining <= node.length) {
+          if (isStart) range.setStart(node, remaining);
+          else range.setEnd(node, remaining);
+          return;
+        }
+        remaining -= node.length;
+      } else if (node instanceof HTMLElement && node.dataset.recipeReference !== undefined) {
+        const length: number = node.dataset.recipeReference.length;
+        if (remaining <= length) {
+          const boundary: number =
+            remaining === 0 || (isStart && remaining < length) ? index : index + 1;
+          if (isStart) range.setStart(editor, boundary);
+          else range.setEnd(editor, boundary);
+          return;
+        }
+        remaining -= length;
+      }
+    }
+    if (isStart) range.setStart(editor, editor.childNodes.length);
+    else range.setEnd(editor, editor.childNodes.length);
+  }
+  setBoundary(start, true);
+  setBoundary(end, false);
+  const selection: Selection | null = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}

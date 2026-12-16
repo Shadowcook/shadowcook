@@ -19,6 +19,14 @@ or special entries, consult [the variant example](examples/variants.json) and
 - Preserve the language of authored titles, ingredient names, instructions, notes,
   category names and variant names. English field names and enum values are protocol
   identifiers, not a request to translate recipe content.
+- Use Markdown in `recipe.summary` and each step's `instruction` when formatting
+  helps the reader. Use emphasis, paragraphs, lists, and descriptive links. In JSON,
+  encode line breaks as `\n`, and use `\n\n` between paragraphs. Use `##` and
+  `###` for headings, `<u>text</u>` for underlining, `<sub>text</sub>` for subscript,
+  and `<sup>text</sup>` for superscript. The reader displays other raw HTML and
+  image alt text as text. Keep each preparation step
+  as a separate step object. Private sticky notes also support Markdown in the app
+  and are outside the portable recipe format.
 - Keep ingredients beside the step that uses them. Catalogue ingredients are declared
   once and referenced by document-local keys. Preparation states such as "melted"
   belong in entry notes. Use text entries for prepared components and special entries

@@ -12,6 +12,16 @@ import { recipeImportEnglish } from '../features/cookbook/import/translations.ts
 
 export const en: Translation = {
   stickyNote: stickyNoteEnglish,
+  markdownFormat: {
+    label: 'Markdown formatting',
+    bold: 'Bold',
+    italic: 'Italic',
+    underline: 'Underline',
+    subscript: 'Subscript',
+    superscript: 'Superscript',
+    heading2: 'Heading level 2',
+    heading3: 'Heading level 3',
+  },
   workflow: workflowEnglish,
   safety: safetyEnglish,
   moderation: moderationEnglish,
@@ -668,7 +678,7 @@ export const en: Translation = {
     nameAliasInvalid: 'Enter an alternate name with at most 240 characters.',
     nameAliasLimitReached: 'The list is full. Remove a name to add another.',
     recipeTitle: 'Title',
-    summary: 'Summary',
+    summary: 'Summary (Markdown)',
     slug: 'URL name',
     categories: 'Categories',
     slugConflict: 'This URL name is already used by another recipe. Choose a different URL name.',
@@ -841,7 +851,7 @@ export const en: Translation = {
     ingredientStepNeedsInstruction:
       'Enter an instruction for each step that contains ingredients before saving.',
     deleteStep: 'Delete step',
-    stepInstruction: 'Instruction',
+    stepInstruction: 'Instruction (Markdown)',
     addIngredient: 'Add ingredient',
     deleteIngredient: 'Delete ingredient',
     selectIngredient: 'Select ingredient',

@@ -1,3 +1,4 @@
+import RecipeMarkdown from '../components/RecipeMarkdown';
 import { formatIngredientAmount } from '../model/ingredient-amount';
 import type { JSX } from 'react';
 import type { Translation } from '../../../i18n';
@@ -45,7 +46,7 @@ export default function ImportRecipePreview({
   return (
     <article className="recipe-import__preview">
       <h3>{document.recipe.title}</h3>
-      {document.recipe.summary ? <p>{document.recipe.summary}</p> : null}
+      {document.recipe.summary ? <RecipeMarkdown source={document.recipe.summary} /> : null}
       <p>
         {text.recipeImport.wizard.overviewSummary
           .replace('{steps}', String(document.recipe.steps.length))
@@ -70,7 +71,7 @@ export default function ImportRecipePreview({
                   .join(', ')}
               </p>
             ) : null}
-            <p className="recipe-import__instruction">{step.instruction}</p>
+            <RecipeMarkdown source={step.instruction} />
             {step.entries.length === 0 ? null : (
               <ul>
                 {step.entries.map((entry: ImportEntry): JSX.Element => (

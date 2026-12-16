@@ -47,7 +47,7 @@ const structuredData: RecipeJsonLd = recipePageJsonLd(
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
-    <meta name="description" content={recipe.summary ?? text.metadata.description} />
+    <meta name="description" content={structuredData.description ?? text.metadata.description} />
     <Favicon />
     <link id={recipeCanonicalId} rel="canonical" href={structuredData.url} />
     <title>{recipe.title} · {text.metadata.title}</title>

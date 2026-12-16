@@ -3,7 +3,7 @@ import type { Translation } from '../../../i18n';
 import type { IngredientUsage, RecipeStep, RecipeLink } from '../model/types';
 import { ingredientAmountText, specialKindLabel } from '../model/recipe-presentation';
 import SpecialIngredientIcon from './SpecialIngredientIcon';
-import RecipeInstruction from './RecipeInstruction';
+import RecipeMarkdown from './RecipeMarkdown';
 import StickyNoteCard from '../sticky-notes/StickyNoteCard';
 import { stickyNotePath, type StickyNote, type StickyNoteSource } from '../sticky-notes/model';
 
@@ -37,18 +37,17 @@ export default function RecipeSteps({
               <p className="recipe-step__number">
                 {text.dashboard.step} {index + 1}
               </p>
-              <p className="recipe-step__instruction">
-                <RecipeInstruction
-                  instruction={step.instruction}
-                  recipeLinks={recipeLinks}
-                  tenantSlug={tenantSlug}
-                />
-              </p>
+              <RecipeMarkdown
+                className="recipe-step__instruction"
+                source={step.instruction}
+                recipeLinks={recipeLinks}
+                tenantSlug={tenantSlug}
+              />
             </>
           );
           return (
             <li key={step.public_id} id={`step-${step.public_id}`}>
-              <ul>
+              <ul className="recipe-step__ingredients">
                 {step.ingredients.map((ingredient: IngredientUsage): JSX.Element => (
                   <li key={`${ingredient.sort_order}-${ingredient.ingredient_name}`}>
                     <span className="recipe-ingredient-amount">

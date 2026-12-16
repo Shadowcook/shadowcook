@@ -32,6 +32,12 @@ leaves category selection to an import review. Publication requires a category.
 
 Each step has `key`, non-blank `instruction` and an `entries` array, which may be empty.
 Keep instruction line breaks. Array order is the canonical step and entry order.
+The optional `recipe.summary` and each step's `instruction` accept Markdown as
+strings. Use JSON escapes for line breaks, with `\n\n` between paragraphs.
+For example, `"instruction": "Fold gently.\n\n**Tip:** Keep the mixture cold."`
+renders as two paragraphs. The reader supports emphasis, lists, links, headings,
+and paired `<u>`, `<sub>`, and `<sup>` tags without attributes. It displays other
+raw HTML and image alt text as text.
 
 | `kind`       | Required fields besides `key` and `kind` | Optional fields                                                               |
 | ------------ | ---------------------------------------- | ----------------------------------------------------------------------------- |

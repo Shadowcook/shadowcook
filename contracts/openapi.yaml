@@ -6734,7 +6734,7 @@ paths:
                         public_id: { type: string, format: uuid }
                         slug: { type: string }
                         title: { type: string }
-                        summary: { type: [string, 'null'] }
+                        summary: { type: [string, 'null'], description: Authored Markdown source. }
                         image_url: { type: [string, 'null'] }
                         cookbook_slug: { type: string }
                         cookbook_name: { type: string }
@@ -9254,7 +9254,7 @@ components:
           type: string
           minLength: 1
           maxLength: 4000
-          description: Plain text. Leading and trailing whitespace is trimmed. Whitespace-only text is rejected.
+          description: Markdown source. Leading and trailing whitespace is trimmed. Whitespace-only text is rejected.
         color: { $ref: '#/components/schemas/StickyNoteColor' }
     StickyNote:
       allOf:
@@ -10582,7 +10582,7 @@ components:
               public_id: { type: string, format: uuid }
               slug: { type: string }
               title: { type: string }
-              summary: { type: [string, 'null'] }
+              summary: { type: [string, 'null'], description: Authored Markdown source. }
     AiContextVariant:
       type: object
       additionalProperties: false
@@ -10621,7 +10621,7 @@ components:
         publicId: { type: string, format: uuid }
         slug: { type: string }
         title: { type: string }
-        summary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: Authored Markdown source. }
         nameAliases: { $ref: '#/components/schemas/RecipeNameAliases' }
         variants:
           type: array
@@ -10635,7 +10635,7 @@ components:
             properties:
               public_id: { type: string, format: uuid }
               sort_order: { type: integer }
-              instruction: { type: string }
+              instruction: { type: string, description: Authored Markdown source. }
               ingredients:
                 type: array
                 items:
@@ -10716,7 +10716,7 @@ components:
         status: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
         published_at: { type: [string, 'null'], format: date-time }
         title: { type: string }
-        summary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: Authored Markdown source. }
         name_aliases: { $ref: '#/components/schemas/RecipeNameAliases' }
         categories:
           type: array
@@ -10740,7 +10740,7 @@ components:
               public_id: { type: string, format: uuid }
               step_key: { type: string, format: uuid }
               sort_order: { type: integer }
-              instruction: { type: string }
+              instruction: { type: string, description: Authored Markdown source. }
               ingredients:
                 type: array
                 items:
@@ -10993,7 +10993,7 @@ components:
         revision_no: { type: integer, minimum: 1 }
         status: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
         title: { type: string }
-        summary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: Authored Markdown source. }
         name_aliases:
           $ref: '#/components/schemas/RecipeNameAliases'
           description: Older version 1 archives may omit this field.
@@ -11047,7 +11047,10 @@ components:
         step_key: { type: string, format: uuid }
         sort_order: { type: integer, minimum: 0 }
         instruction:
-          { type: string, description: Authored content with recipe reference tokens preserved. }
+          {
+            type: string,
+            description: Authored Markdown source with recipe reference tokens preserved.,
+          }
     ExportIngredientUsage:
       type: object
       additionalProperties: false
@@ -11510,7 +11513,7 @@ components:
         metadata: { $ref: '#/components/schemas/RecipeContentMetadata' }
         diet: { $ref: '#/components/schemas/RecipeDiet' }
         title: { type: string, minLength: 1, maxLength: 240 }
-        summary: { type: string, maxLength: 2000 }
+        summary: { type: string, maxLength: 2000, description: Authored Markdown source. }
         nameAliases:
           $ref: '#/components/schemas/RecipeNameAliases'
           description: Omitting this field preserves the current names. An empty array clears them.
@@ -11544,7 +11547,7 @@ components:
         metadata: { $ref: '#/components/schemas/RecipeContentMetadata' }
         diet: { $ref: '#/components/schemas/RecipeDiet' }
         title: { type: string, minLength: 1, maxLength: 240 }
-        summary: { type: string, maxLength: 2000 }
+        summary: { type: string, maxLength: 2000, description: Authored Markdown source. }
         nameAliases:
           $ref: '#/components/schemas/RecipeNameAliases'
           description: Omitting this field creates the recipe without alternate names.
@@ -11592,7 +11595,7 @@ components:
         publicId: { type: string, format: uuid }
         slug: { type: string }
         title: { type: string }
-        summary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: Authored Markdown source. }
         nameAliases: { $ref: '#/components/schemas/RecipeNameAliases' }
         categoryPublicIds: { type: array, items: { type: string, format: uuid } }
         visibilityOverride: { type: [string, 'null'], enum: [PRIVATE, MEMBERS_ONLY, PUBLIC, null] }
@@ -11648,7 +11651,7 @@ components:
         diet: { $ref: '#/components/schemas/RecipeDiet' }
         createdAt: { $ref: '#/components/schemas/RecipeCreatedAt' }
         updatedAt: { $ref: '#/components/schemas/RecipeUpdatedAt' }
-        summary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: Authored Markdown source. }
         nameAliases: { $ref: '#/components/schemas/RecipeNameAliases' }
         categories:
           type: array
@@ -11673,7 +11676,7 @@ components:
       properties:
         stepKey: { type: string, format: uuid }
         sortOrder: { type: integer, minimum: 0 }
-        instruction: { type: string }
+        instruction: { type: string, description: Authored Markdown source. }
         ingredients:
           type: array
           items: { $ref: '#/components/schemas/RecipeRevisionUsage' }
@@ -11783,7 +11786,7 @@ components:
           $ref: '#/components/schemas/CookbookRecipeDetail/properties/version'
         slug: { type: string }
         title: { type: string }
-        summary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: Authored Markdown source. }
         creator_display_name:
           $ref: '#/components/schemas/CookbookRecipeDetail/properties/creator_display_name'
         contributors:
@@ -12062,6 +12065,7 @@ components:
           type: string
         summary:
           type: [string, 'null']
+          description: Authored Markdown source.
         diet:
           $ref: '#/components/schemas/RecipeDiet'
         variants:
@@ -12151,6 +12155,7 @@ components:
           type: string
         summary:
           type: [string, 'null']
+          description: Authored Markdown source.
         creator_display_name:
           type: [string, 'null']
           description: Current display name of the principal that created the earliest recipe revision. Human creators use their account display name; service creators use their service-account name. No account identifiers or authentication data are exposed. Null when that revision has no creator.
@@ -12194,6 +12199,7 @@ components:
           minimum: 0
         instruction:
           type: string
+          description: Authored Markdown source.
         ingredients:
           type: array
           items:
@@ -12261,7 +12267,7 @@ components:
         id: { type: string, format: uuid }
         stepKey:
           { type: string, format: uuid, description: Stable step identity across recipe revisions. }
-        instruction: { type: string }
+        instruction: { type: string, description: Authored Markdown source. }
         sortOrder: { type: integer, minimum: 0 }
         ingredients:
           type: array
@@ -12283,7 +12289,7 @@ components:
         instruction:
           type: string
           minLength: 1
-          description: Authored preparation text. Whitespace and line breaks are preserved verbatim.
+          description: Authored preparation Markdown. Whitespace and line breaks are preserved verbatim.
         ingredients:
           type: array
           items: { $ref: '#/components/schemas/RecipeDraftUsageInput' }

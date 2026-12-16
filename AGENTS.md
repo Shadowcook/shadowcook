@@ -11,7 +11,7 @@
 - Do not display unnecessary trailing decimal places in the UI.
 - All relational database schemas MUST satisfy at least Third Normal Form (3NF). Intentional denormalization is permitted only when explicitly required by the architecture or an ADR and must be documented with its rationale and consistency guarantees. An implementation agent must not introduce denormalized columns merely to avoid joins or simplify queries.
 - Do not use type inference if not absolutely necessary
-- Never start the project on your own. You can test on different ports or in sandboxes. But not in a way that the dev DB or ports configured by the dev environment are affected
+- Never start the project on your own. You can test on different ports or in sandboxes. But not in a way that the dev DB or ports configured by the dev environment are affected.
 - All items have to be "deep-linkable". Each category, each recipe should be reflected in the URL
 - Write clean code! Not everything in one line! Readability and Style: Use clear naming rules, consistent spacing, and proper indentation so other humans can read the code like a book.
 - UI pictograms must use simple, stylized, and immediately distinguishable silhouettes. Prefer a few bold geometric strokes over detailed or realistic representations.

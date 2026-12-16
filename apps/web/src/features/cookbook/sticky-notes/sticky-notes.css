@@ -29,10 +29,6 @@
 .sticky-note__controls {
   display: flex;
 }
-.sticky-note__body {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .sticky-note textarea {
   width: 100%;
   font: inherit;

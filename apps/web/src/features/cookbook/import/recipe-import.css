@@ -107,10 +107,6 @@
   margin-bottom: 1.5rem;
 }
 
-.recipe-import__instruction {
-  white-space: pre-wrap;
-}
-
 .recipe-import__issues code {
   overflow-wrap: anywhere;
 }

@@ -12,6 +12,16 @@ import { reportGerman } from '../features/reports/translations.ts';
 
 export const de: Translation = {
   stickyNote: stickyNoteGerman,
+  markdownFormat: {
+    label: 'Markdown-Formatierung',
+    bold: 'Fett',
+    italic: 'Kursiv',
+    underline: 'Unterstrichen',
+    subscript: 'Tiefgestellt',
+    superscript: 'Hochgestellt',
+    heading2: 'Überschrift Ebene 2',
+    heading3: 'Überschrift Ebene 3',
+  },
   workflow: workflowGerman,
   safety: safetyGerman,
   moderation: moderationGerman,
@@ -693,7 +703,7 @@ export const de: Translation = {
     nameAliasLimitReached:
       'Die Liste ist voll. Entferne einen Namen, um einen weiteren hinzuzufügen.',
     recipeTitle: 'Titel',
-    summary: 'Kurzbeschreibung',
+    summary: 'Kurzbeschreibung (Markdown)',
     slug: 'URL-Name',
     categories: 'Kategorien',
     slugConflict:
@@ -874,7 +884,7 @@ export const de: Translation = {
     ingredientStepNeedsInstruction:
       'Gib vor dem Speichern eine Anweisung für jeden Schritt mit Zutaten ein.',
     deleteStep: 'Schritt löschen',
-    stepInstruction: 'Anweisung',
+    stepInstruction: 'Anweisung (Markdown)',
     addIngredient: 'Zutat hinzufügen',
     deleteIngredient: 'Zutat löschen',
     selectIngredient: 'Zutat auswählen',

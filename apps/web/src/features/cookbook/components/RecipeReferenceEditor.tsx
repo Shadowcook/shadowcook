@@ -1,20 +1,46 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import type { ClipboardEvent, DragEvent, FocusEvent, JSX, KeyboardEvent, Ref } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import type {
+  ClipboardEvent,
+  Dispatch,
+  DragEvent,
+  FocusEvent,
+  JSX,
+  KeyboardEvent,
+  Ref,
+  RefObject,
+  SetStateAction,
+} from 'react';
 import type { Translation } from '../../../i18n';
+import {
+  formatRecipeMarkdown,
+  type MarkdownEdit,
+  type MarkdownFormat,
+  type MarkdownSelection,
+} from '../model/recipe-markdown-format';
 import { recipeReferencePattern, type EditorRecipeReference } from '../model/recipe-references';
 import RecipeLinkPicker from './RecipeLinkPicker';
 import {
   deleteAdjacentRecipeReference,
   insertRecipeReferenceMarkup,
   readRecipeReferenceText,
+  recipeReferenceSelection,
   recipeReferenceSpan,
   renderRecipeReferenceText,
+  selectRecipeReferenceText,
 } from './recipe-reference-editor-dom';
 
 const recipeClipboardType: string = 'application/x-shadowcook-recipe-text';
 
+interface RecipeFormattingHandle {
+  format: (format: MarkdownFormat) => void;
+}
+
+export type RecipeFormattingTarget = RefObject<RecipeFormattingHandle | null>;
+export type SetRecipeFormattingTarget = Dispatch<SetStateAction<RecipeFormattingTarget | null>>;
+
 interface RecipeReferenceEditorProperties {
   editorRef?: Ref<HTMLDivElement>;
+  setFormattingTarget: SetRecipeFormattingTarget;
   label: string;
   tenantSlug: string;
   text: Translation;
@@ -33,8 +59,23 @@ export default function RecipeReferenceEditor(
   properties: RecipeReferenceEditorProperties,
 ): JSX.Element {
   const editor = useRef<HTMLDivElement | null>(null);
+  const formattingTarget: RecipeFormattingTarget = useRef<RecipeFormattingHandle | null>(null);
+  const { setFormattingTarget } = properties;
+  const savedRange = useRef<Range | null>(null);
   const localTitles = useRef<Map<string, string>>(new Map<string, string>());
   const [selection, setSelection] = useState<LinkSelection | null>(null);
+
+  useImperativeHandle(formattingTarget, (): RecipeFormattingHandle => ({
+    format: formatSelection,
+  }));
+
+  useEffect((): (() => void) => {
+    return (): void => {
+      setFormattingTarget((target: RecipeFormattingTarget | null): RecipeFormattingTarget | null =>
+        target === formattingTarget ? null : target,
+      );
+    };
+  }, [setFormattingTarget, formattingTarget]);
 
   function titleFor(id: string): string {
     return (
@@ -129,6 +170,40 @@ export default function RecipeReferenceEditor(
     updateValue();
   }
 
+  function formatSelection(format: MarkdownFormat): void {
+    const element: HTMLDivElement | null = editor.current;
+    const caret: Selection | null = window.getSelection();
+    if (element === null || caret === null || element.closest('[hidden], [inert]')) return;
+    const range: Range | null =
+      caret.rangeCount > 0 && element.contains(caret.getRangeAt(0).commonAncestorContainer)
+        ? caret.getRangeAt(0)
+        : savedRange.current;
+    const source: string = readRecipeReferenceText(element);
+    const offsets: MarkdownSelection =
+      range !== null && element.contains(range.commonAncestorContainer)
+        ? recipeReferenceSelection(element, range)
+        : { start: source.length, end: source.length };
+    const edit: MarkdownEdit = formatRecipeMarkdown(source, offsets, format);
+    element.focus();
+    if (properties.maxLength !== undefined && edit.value.length > properties.maxLength) return;
+
+    const markup: HTMLDivElement = document.createElement('div');
+    markup.append(renderRecipeReferenceText(edit.value, titleFor));
+    const contents: Range = document.createRange();
+    contents.selectNodeContents(element);
+    caret.removeAllRanges();
+    caret.addRange(contents);
+    // Use the browser editing command so the formatting remains undoable.
+    document.execCommand('insertHTML', false, markup.innerHTML);
+    if (readRecipeReferenceText(element) !== edit.value) {
+      element.replaceChildren(...markup.childNodes);
+    }
+    selectRecipeReferenceText(element, edit.start, edit.end);
+    savedRange.current = null;
+    setSelection(null);
+    properties.onChange(edit.value);
+  }
+
   function copy(event: ClipboardEvent<HTMLDivElement>): void {
     const caret: Selection | null = window.getSelection();
     if (caret === null || caret.isCollapsed || caret.rangeCount === 0) return;
@@ -197,6 +272,15 @@ export default function RecipeReferenceEditor(
         aria-multiline="true"
         onInput={(): void => {
           if (updateValue()) selectLinkQuery();
+        }}
+        onFocus={(): void => setFormattingTarget(formattingTarget)}
+        onBlur={(): void => {
+          const caret: Selection | null = window.getSelection();
+          const range: Range | undefined = caret?.rangeCount ? caret.getRangeAt(0) : undefined;
+          savedRange.current =
+            range !== undefined && editor.current?.contains(range.commonAncestorContainer)
+              ? range.cloneRange()
+              : null;
         }}
         onClick={selectLinkQuery}
         onKeyDown={deleteReference}

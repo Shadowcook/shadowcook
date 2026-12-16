@@ -328,7 +328,8 @@
           "$ref": "#/definitions/key"
         },
         "instruction": {
-          "$ref": "#/definitions/nonEmptyText"
+          "description": "Authored Markdown source for one preparation step.",
+          "allOf": [{ "$ref": "#/definitions/nonEmptyText" }]
         },
         "entries": {
           "type": "array",
@@ -483,6 +484,7 @@
           "pattern": "\\S"
         },
         "summary": {
+          "description": "Authored Markdown source for the recipe description.",
           "type": ["string", "null"]
         },
         "categoryPaths": {

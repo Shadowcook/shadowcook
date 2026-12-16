@@ -12,6 +12,16 @@ export type Locale = 'de' | 'en';
 
 export interface Translation {
   stickyNote: StickyNoteTranslation;
+  markdownFormat: {
+    label: string;
+    bold: string;
+    italic: string;
+    underline: string;
+    subscript: string;
+    superscript: string;
+    heading2: string;
+    heading3: string;
+  };
   workflow: WorkflowTranslation;
   safety: SafetyTranslation;
   moderation: ModerationTranslation;
