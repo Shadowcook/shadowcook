@@ -64,8 +64,12 @@ export function renderRecipeMarkdown(
   return markdown.renderer.render(tokens, markdown.options, environment);
 }
 
+export function parseRecipeMarkdown(source: string): Token[] {
+  return markdown.parse(source, {});
+}
+
 export function recipeMarkdownText(source: string): string {
-  const text: string = markdown.parse(source, {}).map(markdownTokenText).join('').trim();
+  const text: string = parseRecipeMarkdown(source).map(markdownTokenText).join('').trim();
   // Preserve the author's spacing when Markdown only changes whitespace.
   return source.replace(/\s+/g, '') === text.replace(/\s+/g, '') ? source : text;
 }

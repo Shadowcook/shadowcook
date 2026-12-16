@@ -1,4 +1,3 @@
-import { recipeMarkdownText } from './recipe-markdown.ts';
 import type { ContentText } from 'pdfmake/interfaces';
 import type { RecipeDetail, RecipeLink, RecipeVariant } from './types.ts';
 import { recipeReferencePattern } from './recipe-references.ts';
@@ -33,17 +32,10 @@ export function recipePdfSourceUrl(recipe: RecipeDetail, context: RecipePdfLinkC
 }
 
 export function recipePdfReferenceText(
-  instruction: string,
-  recipeLinks: RecipeLink[],
+  source: string,
+  linksById: ReadonlyMap<string, RecipeLink>,
   linkContext?: RecipePdfLinkContext,
 ): ContentText[] {
-  const linksById: Map<string, RecipeLink> = new Map(
-    recipeLinks.map((link: RecipeLink): [string, RecipeLink] => [
-      link.public_id.toLowerCase(),
-      link,
-    ]),
-  );
-  const source: string = recipeMarkdownText(instruction);
   const parts: ContentText[] = [];
   let cursor: number = 0;
   for (const match of source.matchAll(recipeReferencePattern)) {
