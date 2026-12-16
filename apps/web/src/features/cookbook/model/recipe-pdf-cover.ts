@@ -1,12 +1,11 @@
-import { recipeMarkdownText } from './recipe-markdown.ts';
 import type { Column, Content, ContentText } from 'pdfmake/interfaces';
 import type { Translation } from '../../../i18n/types.ts';
 import { aggregateShoppingList, formatShoppingListAmount } from './shopping-list.ts';
 import type { AggregatedAmount, ShoppingListItem } from './shopping-list.ts';
 import type { RecipeDetail, RecipeVariant } from './types.ts';
 import { createRecipePdfDiet } from './recipe-pdf-diet.ts';
-import { recipePdfReferenceText, type RecipePdfLinkContext } from './recipe-pdf-links.ts';
-import { recipeReferencePattern } from './recipe-references.ts';
+import { createRecipePdfMarkdownRenderer } from './recipe-pdf-markdown.ts';
+import type { RecipePdfLinkContext } from './recipe-pdf-links.ts';
 
 const coverWidth: number = 515.28;
 
@@ -64,10 +63,7 @@ export function createRecipePdfCover(
 
   if (recipe.summary !== null && recipe.summary.length > 0) {
     content.push({
-      text:
-        recipe.summary.search(recipeReferencePattern) !== -1
-          ? recipePdfReferenceText(recipe.summary, recipe.recipe_links ?? [], linkContext)
-          : recipeMarkdownText(recipe.summary),
+      stack: createRecipePdfMarkdownRenderer(recipe, linkContext)(recipe.summary),
       fontSize: 11,
       margin: [0, 0, 0, 22],
     });

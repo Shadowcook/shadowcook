@@ -5,7 +5,7 @@ import { createRecipePdfCover } from './recipe-pdf-cover.ts';
 import { createRecipePdfHeader } from './recipe-pdf-header.ts';
 import { createRecipePdfCredits } from './recipe-pdf-credits.ts';
 import { createRecipePdfMetadata } from './recipe-pdf-metadata.ts';
-import { recipePdfReferenceText } from './recipe-pdf-links.ts';
+import { createRecipePdfMarkdownRenderer } from './recipe-pdf-markdown.ts';
 import type { RecipePdfLinkContext } from './recipe-pdf-links.ts';
 import { createRecipePdfStepPagination } from './recipe-pdf-pagination.ts';
 import type { RecipePdfStepRow } from './recipe-pdf-pagination.ts';
@@ -35,6 +35,10 @@ export function createRecipePdfDefinition(
   imageDataUrl?: string,
 ): TDocumentDefinitions {
   const content: Content[] = createRecipePdfCover(recipe, text, imageDataUrl, linkContext);
+  const renderMarkdown: (source: string) => Content[] = createRecipePdfMarkdownRenderer(
+    recipe,
+    linkContext,
+  );
   const stepRows: RecipePdfStepRow[] = recipe.steps.map(
     (step: RecipeStep, index: number): RecipePdfStepRow => [
       {
@@ -48,10 +52,7 @@ export function createRecipePdfDefinition(
       {
         stack: [
           { text: `${text.dashboard.step} ${index + 1}`, bold: true, margin: [0, 0, 0, 6] },
-          {
-            text: recipePdfReferenceText(step.instruction, recipe.recipe_links ?? [], linkContext),
-            preserveLeadingSpaces: true,
-          },
+          ...renderMarkdown(step.instruction),
         ],
       },
     ],
