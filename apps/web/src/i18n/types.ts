@@ -634,6 +634,7 @@ export interface Translation {
     discoverable: string;
     unlisted: string;
     inheritDiscoverability: string;
+    actionBarLabel: string;
     saveDraft: string;
     discardDraft: string;
     discardingDraft: string;

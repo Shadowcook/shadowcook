@@ -1,5 +1,9 @@
 # Shadowcook 2.0 implementation progress
 
+### Recipe editor toolbar
+
+- Moved recipe editor actions into a full-width toolbar directly below the global header. The toolbar sticks to the top as the header and editor navigation scroll away (architecture: [Recipe editor](ARCHITECTURE.md#recipe-editor)).
+
 ### Recipe search
 
 - Added cookbook-wide search in the header and preserved the live text filter within each category. Local search uses published recipe ranking and combines with the diet filter.

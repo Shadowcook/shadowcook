@@ -1,4 +1,5 @@
 ---
+import RecipeEditorActionBarMount from '../features/cookbook/components/RecipeEditorActionBarMount.astro';
 import CookbookScreen from '../features/cookbook/CookbookScreen';
 import AdminArea from '../features/admin/AdminArea';
 import InvitationScreen from './InvitationScreen';
@@ -118,6 +119,7 @@ const initialManagementRoute: ManagementRoute | undefined = isTenantManagementPa
           }
         : undefined}
     />
+    {isCookbookPath && <RecipeEditorActionBarMount />}
     <main
       class={isAdministrationPath || isTenantManagementPath || isAccountSettingsPath
         ? 'application-shell application-shell--admin'

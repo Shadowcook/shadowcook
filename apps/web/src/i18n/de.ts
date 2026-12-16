@@ -733,6 +733,7 @@ export const de: Translation = {
     discoverable: 'Auffindbar',
     unlisted: 'Nicht gelistet',
     inheritDiscoverability: 'Kochbuch-Standard verwenden',
+    actionBarLabel: 'Rezeptaktionen',
     saveDraft: 'Entwurf speichern',
     discardDraft: 'Entwurf verwerfen',
     discardingDraft: 'Entwurf wird verworfen …',

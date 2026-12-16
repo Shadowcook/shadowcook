@@ -435,6 +435,7 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
         </nav>
       )}
       <RecipeEditorActionBar
+        label={text.recipeEditor.actionBarLabel}
         status={
           showsPublishAction ? (
             <p id={publishHintId} className="recipe-editor-action-bar__status hint" role="status">

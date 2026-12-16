@@ -6,6 +6,7 @@ import { translations } from '../../../i18n';
 import type { Locale, Translation } from '../../../i18n';
 import { buildCommit } from '../../../lib/server/build-info';
 import { loadHeadBarSession } from '../../../lib/server/head-bar-session';
+import RecipeEditorActionBarMount from '../components/RecipeEditorActionBarMount.astro';
 import CookbookScreen from '../CookbookScreen';
 import type { CookbookResponse } from '../model/types';
 import { cookbookSearchFilter, cookbookSearchLocation } from '../model/cookbook-search';
@@ -54,6 +55,7 @@ function requestedTenantSlug(): string {
         initialLocation: cookbookSearchLocation(Astro.url, tenantSlug),
       }}
     />
+    <RecipeEditorActionBarMount />
     <main class="application-shell">
       <CookbookScreen
         client:load

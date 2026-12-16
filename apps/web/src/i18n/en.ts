@@ -702,6 +702,7 @@ export const en: Translation = {
     discoverable: 'Discoverable',
     unlisted: 'Unlisted',
     inheritDiscoverability: 'Use cookbook default',
+    actionBarLabel: 'Recipe actions',
     saveDraft: 'Save draft',
     discardDraft: 'Discard draft',
     discardingDraft: 'Discarding draft …',
