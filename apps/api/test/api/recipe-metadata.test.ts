@@ -647,6 +647,44 @@ test('featured pagination retains a page seed for guests and members until a rel
   }
 });
 
+test('recipe references resolve by public ID in the editor and from published descriptions', async (): Promise<void> => {
+  const title: string = 'Tomato sauce';
+  const target: FactsResponse = await create('linked-tomato-sauce', { title });
+  const unlisted: FactsResponse = await create('unrelated-recipe');
+  const catalogue: string = `/cookbook/tenants/${tenant.slug}/editor-catalogue/recipes`;
+  const lookup: LightMyRequestResponse = await api.inject({
+    method: 'GET',
+    url: `${catalogue}?publicIds=${target.publicId.toUpperCase()},${unlisted.publicId}&search=no-match`,
+    headers: { cookie },
+  });
+  assert.equal(lookup.statusCode, 200, lookup.body);
+  assert.deepEqual(lookup.json().recipes, [
+    { publicId: target.publicId, title },
+    { publicId: unlisted.publicId, title: 'unrelated-recipe' },
+  ]);
+  const invalid: LightMyRequestResponse = await api.inject({
+    method: 'GET',
+    url: `${catalogue}?publicIds=invalid`,
+    headers: { cookie },
+  });
+  assert.equal(invalid.statusCode, 400, invalid.body);
+
+  const source: FactsResponse = await create('recipe-with-linked-description', {
+    summary: `Serve with {recipe:${target.publicId}} or {recipe:${unlisted.publicId}}.`,
+  });
+  await publish(target.publicId);
+  await publish(source.publicId);
+  const response: LightMyRequestResponse = await api.inject({
+    method: 'GET',
+    url: `/cookbook/recipes/${source.publicId}`,
+    headers: { cookie },
+  });
+  assert.equal(response.statusCode, 200, response.body);
+  assert.deepEqual(response.json().recipe_links, [
+    { public_id: target.publicId, slug: 'linked-tomato-sauce', title },
+  ]);
+});
+
 test('alternate names follow draft and published search, revision history, and export', async (): Promise<void> => {
   const title: string = 'Käsknöpfle nach österreichischer Hüttenart';
   const slug: string = 'kaesknoepfle-huettenart';

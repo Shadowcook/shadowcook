@@ -117,6 +117,21 @@ test('PDF content retains authored text and resolves units, notes, quantities, a
   assert.ok(english.includes('gesiebt'));
 });
 
+test('PDF covers resolve recipe references in the description', (): void => {
+  const recipe: RecipeDetail = pdfRecipeFixture();
+  const linkedRecipe: NonNullable<RecipeDetail['recipe_links']>[number] = recipe.recipe_links![0]!;
+  recipe.summary = `Mit {recipe:${linkedRecipe.public_id}} servieren.`;
+  const cover: Content[] = createRecipePdfCover(recipe, de, undefined, {
+    tenantSlug: '@ursula',
+    origin: 'https://cookbook.example',
+  });
+  const serialized: string = JSON.stringify(cover);
+  assert.ok(serialized.includes('Mit '));
+  assert.ok(serialized.includes(linkedRecipe.title));
+  assert.ok(serialized.includes('https://cookbook.example/%40ursula/recipes/vanillesosse'));
+  assert.ok(!serialized.includes(linkedRecipe.public_id));
+});
+
 test('recipe headers place the large title above the smaller muted cookbook name on every page', (): void => {
   const recipe: RecipeDetail = pdfRecipeFixture();
   recipe.title = 'Käsekuchen';

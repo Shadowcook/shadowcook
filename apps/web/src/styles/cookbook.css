@@ -493,7 +493,8 @@ body:has(> #recipe-editor-action-bar-mount:not(:empty))
     display: none;
   }
 }
-.recipe-editor textarea {
+.recipe-editor textarea,
+.recipe-reference-editor__input {
   width: 100%;
   min-height: 7rem;
   padding: 0.8rem;
@@ -913,9 +914,28 @@ body:has(> #recipe-editor-action-bar-mount:not(:empty))
 .recipe-step-editor[data-drop-append='true'] {
   outline: 2px solid #314d42;
 }
-.recipe-step-editor textarea {
+.recipe-step-editor textarea,
+.recipe-step-editor .recipe-reference-editor__input {
   width: 100%;
   min-height: 5rem;
+}
+.recipe-editor__summary {
+  display: grid;
+  gap: 0.35rem;
+}
+.recipe-reference-editor {
+  position: relative;
+}
+.recipe-reference-editor__input {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.recipe-reference-editor__input [data-recipe-reference] {
+  border-radius: 0.2rem;
+  padding-inline: 0.2em;
+  background: #e8eee8;
+  color: #314d42;
 }
 .recipe-link-picker {
   position: absolute;
