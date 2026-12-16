@@ -10,7 +10,7 @@ import AdminIcon from '../../../components/AdminIcon';
 import MessageDialog from '../../../components/MessageDialog';
 import RecipeEditorSaveButton from './RecipeEditorSaveButton';
 import IngredientPicker from './IngredientPicker';
-import RecipeReferenceEditor from './RecipeReferenceEditor';
+import RecipeReferenceEditor, { type SetRecipeFormattingTarget } from './RecipeReferenceEditor';
 import { useRecipeReferenceTitles } from './useRecipeReferenceTitles';
 import type { DraftVariant } from './RecipeVariantsEditor';
 import { refreshStepVariants, setStepVariant, stepVariantKeys } from '../model/step-variants';
@@ -74,6 +74,7 @@ interface RecipeStepsEditorProperties {
   onDraftChanged: () => Promise<void>;
   variantsVersion: number;
   actionsContainer: HTMLDivElement | null;
+  setFormattingTarget: SetRecipeFormattingTarget;
   isBusy: boolean;
   onBusyChanged: (isBusy: boolean) => void;
   onPendingChanges: (hasChanges: boolean) => void;
@@ -663,6 +664,7 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
                 if (element === null) instructionRefs.current.delete(step.id);
                 else instructionRefs.current.set(step.id, element);
               }}
+              setFormattingTarget={properties.setFormattingTarget}
               tenantSlug={properties.tenantSlug}
               text={properties.text}
               label={properties.text.recipeEditor.stepInstruction}

@@ -1,3 +1,4 @@
+import { recipeMarkdownText } from './recipe-markdown.ts';
 import type { Translation } from '../../../i18n';
 import { ingredientAmountText } from './recipe-presentation.ts';
 import { cookbookPath } from './routing.ts';
@@ -105,7 +106,8 @@ export function recipeJsonLd(
     })),
   };
   if (recipe.image_url) result.image = new URL(recipe.image_url, url).href;
-  if (recipe.summary !== null && recipe.summary.length > 0) result.description = recipe.summary;
+  if (recipe.summary !== null && recipe.summary.length > 0)
+    result.description = recipeMarkdownText(recipe.summary);
   if (categoryNames.length > 0) result.recipeCategory = categoryNames;
   return result;
 }
@@ -126,5 +128,6 @@ export function recipeStepText(step: RecipeStep): string {
     if (note.length === 0 || step.instruction.includes(note) || notes.includes(note)) return;
     notes.push(note);
   });
-  return notes.length === 0 ? step.instruction : `${step.instruction} (${notes.join('; ')})`;
+  const instruction: string = recipeMarkdownText(step.instruction);
+  return notes.length === 0 ? instruction : `${instruction} (${notes.join('; ')})`;
 }

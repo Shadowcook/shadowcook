@@ -1,3 +1,4 @@
+import { recipeMarkdownText } from '../model/recipe-markdown';
 import { useEffect, useState } from 'react';
 import type { ChangeEvent, JSX, MouseEvent } from 'react';
 import type { Translation } from '../../../i18n';
@@ -316,7 +317,7 @@ export default function CookbookDashboard(properties: CookbookDashboardPropertie
                         </div>
                       </div>
                       <RecipeVariantLabels variants={recipe.variants} text={text} />
-                      {recipe.summary === null ? null : <p>{recipe.summary}</p>}
+                      {recipe.summary === null ? null : <p>{recipeMarkdownText(recipe.summary)}</p>}
                       <div className="recipe-card__categories">
                         {recipe.category_public_ids.length === 0 ? (
                           <span>{text.dashboard.uncategorized}</span>

@@ -11,6 +11,7 @@ import {
   type StickyNote,
   type StickyNoteColor,
 } from './model';
+import RecipeMarkdown from '../components/RecipeMarkdown';
 import './sticky-notes.css';
 
 interface Properties {
@@ -179,7 +180,7 @@ export default function StickyNoteCard({
             data-color={note.color}
             aria-label={labels.title}
           >
-            <p className="sticky-note__body">{note.body}</p>
+            <RecipeMarkdown source={note.body} />
             <div className="sticky-note__controls">
               <button
                 type="button"

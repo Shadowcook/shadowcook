@@ -1,3 +1,4 @@
+import { recipeMarkdownText } from '../model/recipe-markdown';
 import RecipeDeleteButton from './RecipeDeleteButton';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, JSX } from 'react';
@@ -98,7 +99,7 @@ export default function RecipeManagementList(
             <li key={recipe.public_id}>
               <div>
                 <strong>{recipe.title}</strong>
-                {recipe.summary === null ? null : <span>{recipe.summary}</span>}
+                {recipe.summary === null ? null : <span>{recipeMarkdownText(recipe.summary)}</span>}
               </div>
               <span className="draft-list__actions">
                 <button

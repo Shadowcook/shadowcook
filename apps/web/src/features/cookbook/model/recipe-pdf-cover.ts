@@ -1,3 +1,4 @@
+import { recipeMarkdownText } from './recipe-markdown.ts';
 import type { Column, Content, ContentText } from 'pdfmake/interfaces';
 import type { Translation } from '../../../i18n/types.ts';
 import { aggregateShoppingList, formatShoppingListAmount } from './shopping-list.ts';
@@ -66,7 +67,7 @@ export function createRecipePdfCover(
       text:
         recipe.summary.search(recipeReferencePattern) !== -1
           ? recipePdfReferenceText(recipe.summary, recipe.recipe_links ?? [], linkContext)
-          : recipe.summary,
+          : recipeMarkdownText(recipe.summary),
       fontSize: 11,
       margin: [0, 0, 0, 22],
     });

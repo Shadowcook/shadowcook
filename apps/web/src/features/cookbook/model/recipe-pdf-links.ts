@@ -1,3 +1,4 @@
+import { recipeMarkdownText } from './recipe-markdown.ts';
 import type { ContentText } from 'pdfmake/interfaces';
 import type { RecipeDetail, RecipeLink, RecipeVariant } from './types.ts';
 import { recipeReferencePattern } from './recipe-references.ts';
@@ -42,10 +43,11 @@ export function recipePdfReferenceText(
       link,
     ]),
   );
+  const source: string = recipeMarkdownText(instruction);
   const parts: ContentText[] = [];
   let cursor: number = 0;
-  for (const match of instruction.matchAll(recipeReferencePattern)) {
-    if (match.index > cursor) parts.push({ text: instruction.slice(cursor, match.index) });
+  for (const match of source.matchAll(recipeReferencePattern)) {
+    if (match.index > cursor) parts.push({ text: source.slice(cursor, match.index) });
     const reference: RecipeLink | undefined = linksById.get(match[1]!.toLowerCase());
     if (reference === undefined) {
       parts.push({ text: match[0] });
@@ -60,6 +62,6 @@ export function recipePdfReferenceText(
     }
     cursor = match.index + match[0].length;
   }
-  if (cursor < instruction.length) parts.push({ text: instruction.slice(cursor) });
+  if (cursor < source.length) parts.push({ text: source.slice(cursor) });
   return parts.length === 0 ? [{ text: '' }] : parts;
 }
