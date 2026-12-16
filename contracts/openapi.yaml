@@ -6691,6 +6691,73 @@ paths:
         '401': { description: Authentication is required }
         '403': { description: An instance permission is required }
         '404': { description: The template key is unknown }
+  /cookbook/recipe-search:
+    get:
+      operationId: searchRecipesAcrossCookbooks
+      summary: Searches published, discoverable recipes across accessible cookbooks.
+      description: Uses accent-insensitive title, alternate-name and summary matching. Best-match rank, title and recipe public ID determine order. Blank or punctuation-only queries return no results. A session can include recipes accessible through cookbook membership or recipe visibility permissions. Unlisted recipes are excluded.
+      security: [{}, { sessionCookie: [] }]
+      parameters:
+        - name: recipeFilter
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: diet
+          in: query
+          description: VEGAN matches vegan recipes, VEGETARIAN also matches vegan recipes, and OMNI matches all explicitly classified recipes. At least one visible published variant must match.
+          schema: { type: string, enum: [VEGAN, VEGETARIAN, OMNI] }
+        - name: page
+          in: query
+          description: One-based page of up to 50 results. Omitted or invalid values select the first page.
+          schema: { type: integer, minimum: 1, maximum: 2147483647, default: 1 }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        '200':
+          description: The requested page of ranked matches with the originating cookbook for each match.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [recipes, page, hasNextPage]
+                properties:
+                  page: { type: integer, minimum: 1 }
+                  hasNextPage: { type: boolean }
+                  recipes:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        [public_id, slug, title, summary, image_url, cookbook_slug, cookbook_name]
+                      properties:
+                        public_id: { type: string, format: uuid }
+                        slug: { type: string }
+                        title: { type: string }
+                        summary: { type: [string, 'null'] }
+                        image_url: { type: [string, 'null'] }
+                        cookbook_slug: { type: string }
+                        cookbook_name: { type: string }
+        '400':
+          description: INVALID_RECIPE_FILTER for an invalid diet filter.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, error]
+                properties:
+                  code: { const: INVALID_RECIPE_FILTER }
+                  error: { type: string }
+        '403':
+          description: PASSWORD_CHANGE_REQUIRED or COOKBOOK_NAME_RESET_REQUIRED.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, error]
+                properties:
+                  code: { enum: [PASSWORD_CHANGE_REQUIRED, COOKBOOK_NAME_RESET_REQUIRED] }
+                  error: { type: string }
   /cookbook:
     get:
       operationId: getCookbook

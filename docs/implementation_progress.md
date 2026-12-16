@@ -1,5 +1,10 @@
 # Shadowcook 2.0 implementation progress
 
+### Recipe search
+
+- Added cookbook-wide search in the header and preserved the live text filter within each category. Local search uses published recipe ranking and combines with the diet filter.
+- Added a paginated, linkable search across cookbooks with cookbook names and direct recipe links. Outside a cookbook the scope selector offers only “All cookbooks” (architecture: [Featured recipes and search](ARCHITECTURE.md#featured-recipes-and-search)).
+
 ### Private recipe step notes
 
 - Added one private description note per user and published recipe. The note persists across revisions and variants and uses the same controls and session access rules as step notes (architecture: [Private sticky notes](ARCHITECTURE.md#private-sticky-notes)).

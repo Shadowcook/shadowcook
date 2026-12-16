@@ -933,6 +933,13 @@ export interface Translation {
     expandCategory: string;
     recipes: string;
     filterRecipes: string;
+    filterCategoryRecipes: string;
+    searchScope: string;
+    allCookbooks: string;
+    submitSearch: string;
+    clearSearch: string;
+    noSearchResults: string;
+    enterRecipeSearch: string;
     searchResults: string;
     noRecipes: string;
     previousPage: string;

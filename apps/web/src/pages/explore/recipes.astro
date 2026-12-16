@@ -1,0 +1,47 @@
+---
+import ErrorPage from '../../components/errors/ErrorPage.astro';
+import GlobalRecipeSearchPage from '../../features/cookbook/server/GlobalRecipeSearchPage.astro';
+import { globalRecipeSearchLocation } from '../../features/cookbook/model/cookbook-search';
+import type { CookbookSearchLocation } from '../../features/cookbook/model/cookbook-search';
+import type { GlobalRecipeSearchResponse } from '../../features/cookbook/model/global-recipe-search';
+import type { Locale } from '../../i18n';
+import { resolveRequestLocale } from '../../i18n/locale-preference';
+import { ApiRequestError } from '../../lib/api/client';
+import { getJson } from '../../lib/server/cookbook';
+
+export const prerender = false;
+const cookie: string | null = Astro.request.headers.get('cookie');
+const locale: Locale = resolveRequestLocale(cookie, import.meta.env.PUBLIC_DEFAULT_LOCALE);
+const location: CookbookSearchLocation = globalRecipeSearchLocation(Astro.url.searchParams);
+const query: URLSearchParams = new URLSearchParams({ recipeFilter: location.filter });
+if (location.diet !== '') query.set('diet', location.diet);
+const requestedPage: string | null = Astro.url.searchParams.get('page');
+if (requestedPage !== null) query.set('page', requestedPage);
+
+let results: GlobalRecipeSearchResponse | null = null;
+let failure: ApiRequestError | null = null;
+if (location.filter !== '') {
+  try {
+    results = await getJson<GlobalRecipeSearchResponse>(`/cookbook/recipe-search?${query}`, cookie);
+    if (results === null) throw new ApiRequestError('UPSTREAM_UNAVAILABLE', 503);
+  } catch (error: unknown) {
+    failure =
+      error instanceof ApiRequestError ? error : new ApiRequestError('UPSTREAM_UNAVAILABLE', 503);
+    Astro.response.status = failure.status ?? 503;
+  }
+}
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+---
+
+{
+  failure !== null ? (
+    <ErrorPage
+      locale={locale}
+      status={failure.status ?? 503}
+      requestId={failure.requestId}
+      retryAfterSeconds={failure.retryAfterSeconds}
+    />
+  ) : (
+    <GlobalRecipeSearchPage locale={locale} location={location} results={results} />
+  )
+}

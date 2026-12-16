@@ -30,6 +30,7 @@ export function isKnownSystemPage(pathname: string): boolean {
     [
       '/',
       '/explore',
+      '/explore/recipes',
       '/login',
       '/register',
       '/imprint',

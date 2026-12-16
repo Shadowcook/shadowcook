@@ -5,6 +5,7 @@ import { isSystemPath } from '../system-routing';
 import { resolveCookbookLocation } from '../../features/cookbook/model/routing';
 import type { CookbookLocation } from '../../features/cookbook/model/routing';
 import type { CookbookResponse, RecipeDetail } from '../../features/cookbook/model/types';
+import { cookbookSearchFilter } from '../../features/cookbook/model/cookbook-search';
 import { recipeDietFilter, type RecipeDiet } from '../../features/cookbook/model/recipe-metadata';
 
 const defaultApiOrigin: string = 'http://localhost:3000';
@@ -62,9 +63,15 @@ export async function loadServerCookbookPage(
   const tenantSlug: string | null = tenantSlugFromPath(pathname);
   if (tenantSlug === null) return null;
 
-  const diet: RecipeDiet | '' = recipeDietFilter(new URLSearchParams(search).get('diet'));
+  const params: URLSearchParams = new URLSearchParams(search);
+  const diet: RecipeDiet | '' = recipeDietFilter(params.get('diet'));
+  const filter: string = cookbookSearchFilter(params);
+  const query: URLSearchParams = new URLSearchParams({ tenantSlug });
+  if (refreshFrontpageShuffle) query.set('refreshFrontpageShuffle', 'true');
+  if (diet !== '') query.set('diet', diet);
+  if (filter !== '') query.set('recipeFilter', filter);
   const cookbook: CookbookResponse | null = await getJson<CookbookResponse>(
-    `/cookbook?tenantSlug=${encodeURIComponent(tenantSlug)}${refreshFrontpageShuffle ? '&refreshFrontpageShuffle=true' : ''}${diet === '' ? '' : `&diet=${diet}`}`,
+    `/cookbook?${query}`,
     cookie,
     onNotFound,
   );
@@ -79,7 +86,7 @@ export async function loadServerCookbookPage(
   return { cookbook, location };
 }
 
-async function getJson<ResponseBody>(
+export async function getJson<ResponseBody>(
   path: string,
   cookie: string | null,
   onNotFound?: () => void,

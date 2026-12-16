@@ -22,6 +22,8 @@ import {
   isCookbookManagementAccessDenied,
 } from './model/management-access';
 import type { CookbookResponse, RecipeDetail, RecipeVariant } from './model/types';
+import { pushCookbookLocation } from './browser/cookbook-location';
+import { cookbookSearchFilter } from './model/cookbook-search';
 import { recipeDietFilter, type RecipeDiet } from './model/recipe-metadata';
 import RecipeEditor from './components/RecipeEditor';
 import RecipeImportScreen from './import/RecipeImportScreen';
@@ -58,6 +60,7 @@ interface CookbookScreenProperties {
   initialManagementRoute?: ManagementRoute;
   initialLogin?: boolean;
   initialDiet?: RecipeDiet | '';
+  initialRecipeFilter?: string;
   notifyWhenReady?: boolean;
 }
 interface SessionResponse {
@@ -99,6 +102,7 @@ function CookbookScreen({
   initialManagementRoute,
   initialLogin = false,
   initialDiet = '',
+  initialRecipeFilter = '',
   notifyWhenReady = false,
 }: CookbookScreenProperties): JSX.Element {
   const text: Translation = translations[locale];
@@ -132,7 +136,7 @@ function CookbookScreen({
   const recipeRequestVersion: RefObject<number> = useRef<number>(0);
   const isRecipeLoading: boolean = false;
   const [recipeError, setRecipeError] = useState<string>('');
-  const [recipeFilter, setRecipeFilter] = useState<string>('');
+  const [recipeFilter, setRecipeFilter] = useState<string>(initialRecipeFilter);
   const [dietFilter, setDietFilter] = useState<RecipeDiet | ''>(initialDiet);
   const [isCategoryEditor, setIsCategoryEditor] = useState<boolean>(
     initialManagementRoute?.isCategoryEditor ?? false,
@@ -174,11 +178,12 @@ function CookbookScreen({
       setEditorPath(currentManagementRoute.editorPath);
       setRecipeCategoryId(new URLSearchParams(window.location.search).get('categoryPublicId'));
       setShareToken(sharedRecipeToken());
-      const restoredDiet: RecipeDiet | '' = recipeDietFilter(
-        new URLSearchParams(window.location.search).get('diet'),
-      );
+      const params: URLSearchParams = new URLSearchParams(window.location.search);
+      const restoredDiet: RecipeDiet | '' = recipeDietFilter(params.get('diet'));
+      const restoredFilter: string = cookbookSearchFilter(params);
       setDietFilter(restoredDiet);
-      void loadCookbook(1, recipeFilter, restoredDiet).then((loaded: CookbookResponse): void => {
+      setRecipeFilter(restoredFilter);
+      void loadCookbook(1, restoredFilter, restoredDiet).then((loaded: CookbookResponse): void => {
         if (requestVersion === recipeRequestVersion.current) void applyBrowserLocation(loaded);
       });
     }
@@ -377,7 +382,7 @@ function CookbookScreen({
           ? null
           : recipe.selectedVariant,
       );
-      if (path !== originalPath) window.history.pushState(null, '', path);
+      if (path !== originalPath) pushCookbookLocation(path);
       setRecipeError('');
       setSelectedRecipe(recipe);
     } catch (error: unknown) {
@@ -462,9 +467,7 @@ function CookbookScreen({
   function openRecipeEditor(recipePublicId: string | null): void {
     const slug: string | null = tenantSlugFromPath();
     if (slug === null) return;
-    window.history.pushState(
-      null,
-      '',
+    pushCookbookLocation(
       recipePublicId === null ? `/${slug}/recipes/new` : `/${slug}/recipes/${recipePublicId}/edit`,
     );
     setIsCategoryEditor(false);
@@ -494,16 +497,12 @@ function CookbookScreen({
       return cookbook;
     }
   }
-  function changeRecipeFilter(filter: string): void {
-    setRecipeFilter(filter);
-    void loadCookbook(1, filter);
-  }
   function changeDietFilter(diet: RecipeDiet | ''): void {
     setDietFilter(diet);
     const url: URL = new URL(window.location.href);
     if (diet === '') url.searchParams.delete('diet');
     else url.searchParams.set('diet', diet);
-    window.history.pushState(null, '', url);
+    pushCookbookLocation(url);
     void loadCookbook(1, recipeFilter, diet);
   }
   function navigateCategory(event: MouseEvent<HTMLAnchorElement>, targetPath: string): void {
@@ -517,10 +516,14 @@ function CookbookScreen({
     )
       return;
     event.preventDefault();
-    if (window.location.pathname === targetPath) return;
     const categoryUrl: URL = new URL(targetPath, window.location.origin);
     if (dietFilter !== '') categoryUrl.searchParams.set('diet', dietFilter);
-    window.history.pushState(null, '', categoryUrl);
+    if (recipeFilter.length > 0) {
+      window.location.assign(categoryUrl);
+      return;
+    }
+    if (window.location.pathname === targetPath) return;
+    pushCookbookLocation(categoryUrl);
     void applyBrowserLocation(cookbook);
   }
   async function applyBrowserLocation(
@@ -734,7 +737,7 @@ function CookbookScreen({
                 onChanged={loadCookbook}
                 onCreated={(publicId: string): void => openRecipeEditor(publicId)}
                 onDiscarded={(): void => {
-                  window.history.pushState(null, '', `/${tenantSlug}/drafts`);
+                  pushCookbookLocation(`/${tenantSlug}/drafts`);
                   setEditorPath('drafts');
                 }}
               />
@@ -757,7 +760,6 @@ function CookbookScreen({
                   recipeFilter={recipeFilter}
                   dietFilter={dietFilter}
                   onDietFilterChange={changeDietFilter}
-                  onRecipeFilterChange={changeRecipeFilter}
                   onCategoryNavigate={navigateCategory}
                   tenantSlug={tenantSlug}
                 />

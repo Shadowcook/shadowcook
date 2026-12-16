@@ -8,6 +8,7 @@ import { buildCommit } from '../../../lib/server/build-info';
 import { loadHeadBarSession } from '../../../lib/server/head-bar-session';
 import CookbookScreen from '../CookbookScreen';
 import type { CookbookResponse, RecipeDetail } from '../model/types';
+import { cookbookSearchLocation } from '../model/cookbook-search';
 import { recipePageCookbook } from './recipe-page-cookbook';
 import {
   recipeCanonicalId,
@@ -56,7 +57,16 @@ const structuredData: RecipeJsonLd = recipePageJsonLd(
     />
   </head>
   <body class="cookbook-page">
-    <HeadBar client:load initialSession={headBarSession} locale={locale} />
+    <HeadBar
+      client:load
+      initialSession={headBarSession}
+      locale={locale}
+      cookbookSearch={{
+        tenantSlug,
+        cookbookName: cookbook.tenant?.display_name ?? text.dashboard.cookbook,
+        initialLocation: cookbookSearchLocation(Astro.url, tenantSlug),
+      }}
+    />
     <main class="application-shell">
       <CookbookScreen
         client:load
