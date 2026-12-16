@@ -1,0 +1,120 @@
+---
+import BuildFooter from '../../../components/BuildFooter.astro';
+import Favicon from '../../../components/Favicon.astro';
+import HeadBar from '../../../components/HeadBar';
+import { translations } from '../../../i18n';
+import type { Locale, Translation } from '../../../i18n';
+import { buildCommit } from '../../../lib/server/build-info';
+import { loadHeadBarSession } from '../../../lib/server/head-bar-session';
+import type { HeadBarSession } from '../../../lib/server/head-bar-session';
+import type { CookbookSearchLocation } from '../model/cookbook-search';
+import type { GlobalRecipeMatch, GlobalRecipeSearchResponse } from '../model/global-recipe-search';
+import { cookbookPath } from '../model/routing';
+import '../../../styles/global.css';
+import '../../../styles/cookbook.css';
+
+interface Properties {
+  locale: Locale;
+  location: CookbookSearchLocation;
+  results: GlobalRecipeSearchResponse | null;
+}
+
+const { locale, location, results } = Astro.props;
+const text: Translation = translations[locale];
+const headBarSession: HeadBarSession | undefined = await loadHeadBarSession(
+  Astro.request.headers.get('cookie'),
+);
+const query: URLSearchParams = new URLSearchParams({ recipeFilter: location.filter });
+if (location.diet !== '') query.set('diet', location.diet);
+
+function pageHref(page: number): string {
+  const parameters: URLSearchParams = new URLSearchParams(query);
+  if (page === 1) parameters.delete('page');
+  else parameters.set('page', String(page));
+  return `${location.action}?${parameters}`;
+}
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <Favicon />
+    <title>
+      {text.dashboard.searchResults} · {text.metadata.title}
+    </title>
+  </head>
+  <body>
+    <HeadBar
+      client:load
+      initialSession={headBarSession}
+      locale={locale}
+      currentPath={location.action}
+      globalSearch={location}
+    />
+    <main class="application-shell">
+      <section class="recipes-panel">
+        <h1>{text.dashboard.searchResults}</h1>
+        {
+          results === null ? (
+            <p class="empty-state">{text.dashboard.enterRecipeSearch}</p>
+          ) : (
+            <>
+              {results.recipes.length === 0 ? (
+                <p class="empty-state">{text.dashboard.noSearchResults}</p>
+              ) : (
+                <div class="recipe-grid">
+                  {results.recipes.map((recipe: GlobalRecipeMatch) => (
+                    <article class="recipe-card">
+                      <a
+                        class="recipe-card__button"
+                        href={cookbookPath(
+                          encodeURIComponent(recipe.cookbook_slug),
+                          [],
+                          null,
+                          recipe,
+                        )}
+                      >
+                        {recipe.image_url !== null ? (
+                          <img
+                            class="recipe-card__image"
+                            src={`${recipe.image_url}?size=thumbnail`}
+                            alt=""
+                            width="360"
+                            height="240"
+                            loading="lazy"
+                          />
+                        ) : null}
+                        <h2>{recipe.title}</h2>
+                        <div class="recipe-card__categories">
+                          <span>{recipe.cookbook_name}</span>
+                        </div>
+                        {recipe.summary === null ? null : <p>{recipe.summary}</p>}
+                      </a>
+                    </article>
+                  ))}
+                </div>
+              )}
+              {results.page > 1 || results.hasNextPage ? (
+                <nav class="recipe-pagination" aria-label={text.dashboard.searchResults}>
+                  {results.page > 1 ? (
+                    <a class="button--secondary" rel="prev" href={pageHref(results.page - 1)}>
+                      {text.dashboard.previousPage}
+                    </a>
+                  ) : null}
+                  {results.hasNextPage ? (
+                    <a class="button--secondary" rel="next" href={pageHref(results.page + 1)}>
+                      {text.dashboard.nextPage}
+                    </a>
+                  ) : null}
+                </nav>
+              ) : null}
+            </>
+          )
+        }
+      </section>
+    </main>
+    <BuildFooter buildCommit={buildCommit()} text={text} />
+  </body>
+</html>
