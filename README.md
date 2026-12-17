@@ -1,5 +1,9 @@
 ## Development tools
 
+Use Node.js 26 LTS and the pnpm version pinned in `package.json`. With nvm, run
+`nvm install` and `nvm use` from the workspace root to select the Node.js version
+in `.nvmrc`.
+
 Use `pnpm clone:db` from a development checkout to copy production data into a test database. Configuration and operation are documented in the [database cloning guide](docs/database-cloning.md).
 
 ## License

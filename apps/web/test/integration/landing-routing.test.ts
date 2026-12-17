@@ -14,7 +14,11 @@ import {
   type ServerResponse,
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { CookbookResponse, RecipeDetail } from '../../src/features/cookbook/model/types.ts';
+import type {
+  CookbookResponse,
+  Recipe,
+  RecipeDetail,
+} from '../../src/features/cookbook/model/types.ts';
 import type { RecipeJsonLd } from '../../src/features/cookbook/model/recipe-structured-data.ts';
 import { pdfRecipeFixture } from '../fixtures/pdf-recipe.ts';
 
@@ -73,6 +77,15 @@ for (let index: number = 0; index < 100; index += 1) {
   });
 }
 cookbook.frontpage.recipes = cookbook.recipes.slice(1, 5);
+const uncategorizedRecipe: Recipe = {
+  ...cookbook.recipes[0]!,
+  public_id: 'uncategorized',
+  slug: 'uncategorized',
+  title: 'Uncategorized result',
+  category_public_ids: [],
+};
+cookbook.recipes.push(uncategorizedRecipe);
+const cookbookSearchTerm: string = 'Käse & Kräuter';
 const requests: string[] = [];
 let api: Server;
 let web: Server;
@@ -109,7 +122,40 @@ before(async (): Promise<void> => {
       response.statusCode = 401;
       response.end('{}');
     } else if (path.startsWith('/cookbook?tenantSlug=family')) {
-      response.end(JSON.stringify(cookbook));
+      const query: URLSearchParams = new URL(path, 'http://example.test').searchParams;
+      const filter: string | null = query.get('recipeFilter');
+      const result: CookbookResponse =
+        filter === null
+          ? cookbook
+          : {
+              ...cookbook,
+              recipes: filter === cookbookSearchTerm ? [uncategorizedRecipe] : [],
+              frontpage: { ...cookbook.frontpage, recipes: [] },
+            };
+      response.end(JSON.stringify(result));
+    } else if (path.startsWith('/cookbook/recipe-search?')) {
+      const query: URLSearchParams = new URL(path, 'http://example.test').searchParams;
+      response.end(
+        JSON.stringify({
+          recipes:
+            query.get('recipeFilter') === cookbookSearchTerm
+              ? [
+                  {
+                    ...cookbook.recipes[0]!,
+                    cookbook_slug: 'family',
+                    cookbook_name: 'Family recipes',
+                  },
+                  {
+                    ...uncategorizedRecipe,
+                    cookbook_slug: 'friends',
+                    cookbook_name: 'Friends recipes',
+                  },
+                ]
+              : [],
+          page: Number(query.get('page') ?? '1'),
+          hasNextPage: true,
+        }),
+      );
     } else if (path.startsWith(`/cookbook/recipes/${recipe.public_id}`)) {
       response.statusCode = recipeStatus;
       response.setHeader('x-request-id', 'recipe-read-support');
@@ -155,6 +201,10 @@ test('root has localized server-rendered marketing and real recipe steps with an
       assert.match(html, /class="recipe-steps"/);
       assert.match(html, /Cook the pasta in salted water/);
       assert.match(html, /href="\/explore"/);
+      assert.match(
+        html,
+        /<select[^>]*><option value="all" selected="">(?:All cookbooks|Alle Kochbücher)<\/option><\/select>/,
+      );
       assert.match(html, /href="\/register"/);
       assert.doesNotMatch(html, /tenant-selection|tracking=example/);
       assert.equal(
@@ -192,6 +242,10 @@ test('short cookbook, nested category, recipe and variant URLs retain server-ren
       const html: string = await response.text();
       assert.equal(response.status, 200);
       assert.match(html, /Family recipes/);
+      if (path === '/family/baking/cakes') {
+        assert.match(html, /class="head-bar__search"/);
+        assert.match(html, /Search this category|Diese Kategorie durchsuchen/);
+      }
       if (path.includes('/recipes/')) {
         assert.match(html, /application\/ld\+json/);
         assert.match(html, /recipe-steps/);
@@ -199,6 +253,71 @@ test('short cookbook, nested category, recipe and variant URLs retain server-ren
       }
     }
   }
+});
+
+test('a cookbook search from a category renders results outside that category', async (): Promise<void> => {
+  requests.length = 0;
+  const query: URLSearchParams = new URLSearchParams({
+    recipeFilter: cookbookSearchTerm,
+    diet: 'VEGAN',
+  });
+  const response: Response = await fetch(`${origin}/family/baking/cakes?${query}`, {
+    headers: { cookie: 'shadowcook_locale=de' },
+  });
+  const html: string = await response.text();
+  assert.equal(response.status, 200);
+  const header: string =
+    html.match(/<header class="head-bar head-bar--with-search">[\s\S]*?<\/header>/)?.[0] ?? '';
+  assert.match(
+    header,
+    /<form class="head-bar__search" role="search" action="\/family\/baking\/cakes"/,
+  );
+  assert.match(
+    header,
+    /<select aria-label="Suchbereich"[^>]*><option value="all">Alle Kochbücher<\/option><option value="current" selected="">Family recipes/,
+  );
+  assert.match(header, /aria-label="Rezepte suchen"/);
+  assert.match(
+    header,
+    /href="\/family\/baking\/cakes\?diet=VEGAN" aria-label="Suche zurücksetzen"/,
+  );
+  assert.match(html, /Suchergebnisse/);
+  assert.doesNotMatch(html, /Diese Kategorie durchsuchen/);
+  assert.match(html, /href="\/family\/recipes\/uncategorized"/);
+  assert.doesNotMatch(html, /class="recipe-card__button" href="\/family\/baking\/cakes\/recipes/);
+
+  const searchRequest: URL | undefined = requests
+    .map((path: string): URL => new URL(path, 'http://example.test'))
+    .find((url: URL): boolean => url.searchParams.has('recipeFilter'));
+  assert.equal(searchRequest?.pathname, '/cookbook');
+  assert.equal(searchRequest.searchParams.get('tenantSlug'), 'family');
+  assert.equal(searchRequest.searchParams.get('recipeFilter'), cookbookSearchTerm);
+  assert.equal(searchRequest.searchParams.get('diet'), 'VEGAN');
+});
+
+test('global recipe search uses only the all-cookbooks scope and links to the originating cookbooks', async (): Promise<void> => {
+  requests.length = 0;
+  const query: URLSearchParams = new URLSearchParams({
+    recipeFilter: cookbookSearchTerm,
+    diet: 'VEGAN',
+    page: '2',
+  });
+  const response: Response = await fetch(`${origin}/explore/recipes?${query}`, {
+    headers: { cookie: 'shadowcook_locale=de' },
+  });
+  const html: string = await response.text();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.match(html, /<form class="head-bar__search" role="search" action="\/explore\/recipes"/);
+  assert.match(
+    html,
+    /<select aria-label="Suchbereich"><option value="all" selected="">Alle Kochbücher<\/option><\/select>/,
+  );
+  assert.ok(html.includes(`href="/family/recipes/${recipe.slug}"`));
+  assert.match(html, /href="\/friends\/recipes\/uncategorized"/);
+  assert.match(html, /Friends recipes/);
+  assert.match(html, /rel="next"[^>]+page=3/);
+  assert.ok(requests.includes(`/cookbook/recipe-search?${query}`));
 });
 
 test('system pages retain their routes without tenant lookups', async (): Promise<void> => {
@@ -289,7 +408,7 @@ test('recipe reads preserve authorization, missing-resource and server statuses'
 });
 
 function assertPageChrome(html: string): void {
-  assert.match(html, /<header class="head-bar">/);
+  assert.match(html, /<header class="head-bar head-bar--with-search">/);
   assert.match(html, /class="head-bar__logo"/);
   assert.match(html, /href="\/explore"/);
   assert.match(html, /<footer class="build-footer">/);

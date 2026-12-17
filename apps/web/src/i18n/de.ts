@@ -1,3 +1,4 @@
+import { stickyNoteGerman } from '../features/cookbook/sticky-notes/translations.ts';
 import { workflowGerman } from '../features/admin/reports/translations.ts';
 import { safetyGerman } from '../features/admin/safety/translations.ts';
 import { moderationGerman } from '../features/admin/moderation/translations.ts';
@@ -10,6 +11,17 @@ import { recipeImportGerman } from '../features/cookbook/import/translations.ts'
 import { reportGerman } from '../features/reports/translations.ts';
 
 export const de: Translation = {
+  stickyNote: stickyNoteGerman,
+  markdownFormat: {
+    label: 'Markdown-Formatierung',
+    bold: 'Fett',
+    italic: 'Kursiv',
+    underline: 'Unterstrichen',
+    subscript: 'Tiefgestellt',
+    superscript: 'Hochgestellt',
+    heading2: 'Überschrift Ebene 2',
+    heading3: 'Überschrift Ebene 3',
+  },
   workflow: workflowGerman,
   safety: safetyGerman,
   moderation: moderationGerman,
@@ -674,8 +686,24 @@ export const de: Translation = {
     noDrafts: 'Es gibt keine Rezeptentwürfe.',
     back: 'Zurück zum Kochbuch',
     backToRecipe: 'Zurück zum Rezept',
+    nameAliases: 'Alternative Namen',
+    nameAliasesChanged: 'Alternative Namen geändert.',
+    nameAliasesHint:
+      'Mit regionalen Namen und anderen Schreibweisen wird das Rezept leichter gefunden.',
+    nameAliasCount: '{count} von {limit}',
+    nameAliasNew: 'Neuer alternativer Name',
+    nameAliasEditInput: 'Alternativen Namen bearbeiten',
+    nameAliasAdd: 'Hinzufügen',
+    nameAliasApply: 'Übernehmen',
+    nameAliasEdit: '„{name}“ bearbeiten',
+    nameAliasRemove: '„{name}“ entfernen',
+    nameAliasRequired: 'Gib einen alternativen Namen ein.',
+    nameAliasDuplicate: 'Dieser Name steht bereits in der Liste.',
+    nameAliasInvalid: 'Gib einen alternativen Namen mit höchstens 240 Zeichen ein.',
+    nameAliasLimitReached:
+      'Die Liste ist voll. Entferne einen Namen, um einen weiteren hinzuzufügen.',
     recipeTitle: 'Titel',
-    summary: 'Kurzbeschreibung',
+    summary: 'Kurzbeschreibung (Markdown)',
     slug: 'URL-Name',
     categories: 'Kategorien',
     slugConflict:
@@ -715,6 +743,7 @@ export const de: Translation = {
     discoverable: 'Auffindbar',
     unlisted: 'Nicht gelistet',
     inheritDiscoverability: 'Kochbuch-Standard verwenden',
+    actionBarLabel: 'Rezeptaktionen',
     saveDraft: 'Entwurf speichern',
     discardDraft: 'Entwurf verwerfen',
     discardingDraft: 'Entwurf wird verworfen …',
@@ -729,6 +758,17 @@ export const de: Translation = {
     publishing: 'Wird veröffentlicht …',
     publishNeedsCategory:
       'Zum Veröffentlichen muss das Rezept mindestens einer Kategorie zugeordnet sein.',
+    publishCategoryNotSelected: 'Keine Kategorie ausgewählt',
+    publishNoChanges: 'Keine Änderungen vorhanden',
+    publishBusy: 'Vorgang läuft …',
+    publishSlugConflict: 'URL-Name bereits vergeben',
+    publishSlugInvalid: 'Ungültiger URL-Name',
+    publishSlugChecking: 'URL-Name wird geprüft …',
+    noCategoriesTitle: 'Dieses Kochbuch hat noch keine Kategorien',
+    noCategoriesManage:
+      'Lege unter „Kategorien“ eine Kategorie an und ordne sie diesem Rezept zu, um es zu veröffentlichen. Bis dahin kannst du das Rezept als Entwurf speichern.',
+    noCategoriesAsk:
+      'Bitte die Kochbuchverwaltung, eine Kategorie anzulegen. Du kannst das Rezept als Entwurf speichern und es veröffentlichen, sobald du ihm eine Kategorie zugeordnet hast.',
     saved: 'Entwurf gespeichert.',
     metadataSaved: 'Rezepteinstellungen gespeichert.',
     published: 'Rezept veröffentlicht.',
@@ -811,6 +851,7 @@ export const de: Translation = {
     searchRecipes: 'Rezepte suchen',
     noRecipesFound: 'Keine Rezepte gefunden.',
     recipeLinkPicker: 'Rezeptlink einfügen',
+    unavailableRecipeLink: 'Rezept nicht verfügbar',
     createIngredient: 'Zutat anlegen',
     createIngredientDescription:
       'Füge diese Zutat diesem Kochbuch hinzu und hinterlege bei Bedarf alternative Namen.',
@@ -832,14 +873,20 @@ export const de: Translation = {
     specialWorkStep: 'Arbeitsschritt',
     addStep: 'Schritt hinzufügen',
     insertStepAfter: 'Schritt danach einfügen',
+    moveStep: 'Schritt {step} verschieben',
+    moveIngredient: 'Zutat {position} in Schritt {step} verschieben',
+    movePosition: 'Position {position}',
+    moveIngredientPosition: 'Schritt {step}, Position {position}',
+    moveDestinationPrompt: 'Wähle die neue Position.',
+    moveDestination: 'Ziel',
+    moveDestinationPlaceholder: 'Position auswählen',
+    confirmMove: 'Verschieben',
+    ingredientStepNeedsInstruction:
+      'Gib vor dem Speichern eine Anweisung für jeden Schritt mit Zutaten ein.',
     deleteStep: 'Schritt löschen',
-    stepInstruction: 'Anweisung',
-    moveStepUp: 'Schritt nach oben verschieben',
-    moveStepDown: 'Schritt nach unten verschieben',
+    stepInstruction: 'Anweisung (Markdown)',
     addIngredient: 'Zutat hinzufügen',
     deleteIngredient: 'Zutat löschen',
-    moveIngredientUp: 'Zutat nach oben verschieben',
-    moveIngredientDown: 'Zutat nach unten verschieben',
     selectIngredient: 'Zutat auswählen',
     amount: 'Menge',
     noUnit: 'Keine Einheit',
@@ -1016,6 +1063,13 @@ export const de: Translation = {
     expandCategory: 'Kategorie ausklappen',
     recipes: 'Rezepte',
     filterRecipes: 'Rezepte suchen',
+    filterCategoryRecipes: 'Diese Kategorie durchsuchen',
+    searchScope: 'Suchbereich',
+    allCookbooks: 'Alle Kochbücher',
+    submitSearch: 'Suchen',
+    clearSearch: 'Suche zurücksetzen',
+    noSearchResults: 'Keine Rezepte zu deiner Suche gefunden.',
+    enterRecipeSearch: 'Gib einen Suchbegriff ein, um Rezepte in allen Kochbüchern zu finden.',
     searchResults: 'Suchergebnisse',
     noRecipes: 'Keine Rezepte gefunden.',
     previousPage: 'Vorherige Seite',

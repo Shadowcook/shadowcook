@@ -107,6 +107,11 @@ function harness(request: (path: string, options?: RequestInit) => Promise<unkno
     if (id === 'react-dom') return { createPortal: (node: unknown): unknown => node };
     if (id.endsWith('/api/client')) return { request };
     if (id.endsWith('/browser/uuid')) return { createBrowserUuid: (): string => 'new-step' };
+    if (id === './useRecipeReferenceTitles')
+      return {
+        useRecipeReferenceTitles: (): ReadonlyMap<string, string> => new Map<string, string>(),
+      };
+    if (id === './useRecipeDrag') return { useRecipeDrag: () => ({ target: null }) };
     if (id.endsWith('/step-variants'))
       return { refreshStepVariants, setStepVariant, stepVariantKeys };
     return { default: id, recipeRequestError: (): string => 'request failed' };
@@ -177,16 +182,16 @@ test('an already mounted steps editor shows newly created variants without losin
   editor.render();
   await editor.settle();
   let tree: ElementNode = editor.render();
-  nodes(tree, (node): boolean => node.type === 'textarea')[0].props.onChange({
-    currentTarget: { value: 'Unsaved edit', selectionStart: 12 },
-  });
+  nodes(tree, (node): boolean => node.type === './RecipeReferenceEditor')[0].props.onChange(
+    'Unsaved edit',
+  );
   variants = [variant(defaultKey, true, ['draft-step']), variant(alternativeKey, false)];
   editor.render(1);
   await editor.settle();
   tree = editor.render(1);
   assert.equal(checkboxes(tree).length, 2);
   assert.equal(
-    nodes(tree, (node): boolean => node.type === 'textarea')[0].props.value,
+    nodes(tree, (node): boolean => node.type === './RecipeReferenceEditor')[0].props.value,
     'Unsaved edit',
   );
   assert.equal(stepReads, 2);
@@ -214,9 +219,7 @@ test('publication saves pending step instructions and skips unchanged steps', as
   await editor.saveChanges();
   assert.equal(writes.length, 0);
 
-  nodes(tree, (node): boolean => node.type === 'textarea')[0].props.onChange({
-    currentTarget: { value: 'Cook', selectionStart: 4 },
-  });
+  nodes(tree, (node): boolean => node.type === './RecipeReferenceEditor')[0].props.onChange('Cook');
   editor.render();
   await editor.saveChanges();
   editor.render();
@@ -268,9 +271,9 @@ test('new step defaults to the default variant and saves alternate membership wi
       [false, true],
     );
     assert.equal(writes, 0);
-    nodes(tree, (node): boolean => node.type === 'textarea')[0].props.onChange({
-      currentTarget: { value: 'Cook', selectionStart: 4 },
-    });
+    nodes(tree, (node): boolean => node.type === './RecipeReferenceEditor')[0].props.onChange(
+      'Cook',
+    );
     tree = editor.render();
     nodes(
       tree,

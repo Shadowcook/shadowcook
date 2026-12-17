@@ -19,6 +19,14 @@ or special entries, consult [the variant example](examples/variants.json) and
 - Preserve the language of authored titles, ingredient names, instructions, notes,
   category names and variant names. English field names and enum values are protocol
   identifiers, not a request to translate recipe content.
+- Use Markdown in `recipe.summary` and each step's `instruction` when formatting
+  helps the reader. Use emphasis, paragraphs, lists, and descriptive links. In JSON,
+  encode line breaks as `\n`, and use `\n\n` between paragraphs. Use `##` and
+  `###` for headings, `<u>text</u>` for underlining, `<sub>text</sub>` for subscript,
+  and `<sup>text</sup>` for superscript. The reader displays other raw HTML and
+  image alt text as text. Keep each preparation step
+  as a separate step object. Private sticky notes also support Markdown in the app
+  and are outside the portable recipe format.
 - Keep ingredients beside the step that uses them. Catalogue ingredients are declared
   once and referenced by document-local keys. Preparation states such as "melted"
   belong in entry notes. Use text entries for prepared components and special entries
@@ -135,13 +143,31 @@ environment. If the script cannot run, use another Draft-07 JSON Schema validato
 and check the semantic rules explicitly. State when validation was not performed.
 
 Return the JSON as a downloadable file when supported, otherwise as one JSON code
-block. Keep explanations outside the JSON. Users can upload the file or paste its contents at `/{tenantSlug}/manage/recipes/import`,
-follow the import wizard through a read-only overview, URL/category/variant details,
-and ingredient/unit assignment tables, then finish to save a new draft. Searchable
-selection boxes show the permitted new-entry choice first, followed by original-ingredient
-suggestions and filtered existing entries. Selecting a new entry clears and disables
-the alias checkbox.
-Users may explicitly add the original ingredient name as an alias of a selected
-existing ingredient when they have ingredient-edit permission. The UI also supports
-explicitly creating new catalogue entries when permitted. AI-sharing contexts remain read-only;
-do not claim to have saved or published a recipe when only delivering the JSON file.
+block. Keep explanations outside the JSON. Tell the user which import action fits
+their request at `/{tenantSlug}/manage/recipes/import`:
+
+- **Create a new recipe** saves the document as a new draft.
+- **Update an existing recipe** replaces the target draft's title, summary,
+  categories, steps and variants. Deliver the complete recipe, including every
+  variant and its step memberships that the user wants to keep. Preserve a variant's
+  existing URL slug when it should retain its identity.
+- **Add a variant to an existing recipe** adds one selected source variant. Include
+  every step the variant needs, including steps shared with other preparations.
+  Prefer an explicit `targetStep` reference for each unchanged existing step
+  when you know its stable `step_key` and the target recipe's public ID. Get the
+  step key from the AI reader's recipe, draft or revision response when available.
+  Declare a document-local `key` for the reference and list it in the variant's
+  `includedStepKeys`. See [the format guide](references/format.md) for the shape.
+  Keep referenced steps in their target order. Author full step objects for new or
+  changed steps. When a stable key is unavailable, you may copy an unchanged
+  step verbatim and use the same local catalogue assignments during import.
+  Choose a URL slug unique within the target recipe. For a document containing
+  only the new variant, set it as the visible default to satisfy the
+  portable format. Shadowcook adds it as a non-default variant and keeps the
+  target recipe's existing variants and their steps.
+
+The wizard selects the target automatically for explicit step references. The user
+reviews the target and ingredient and unit assignments before finishing. The published recipe stays available until the
+user publishes the draft. See [the format guide](references/format.md) for the
+import workflow and permissions. Return the file for the user to import.
+AI-sharing contexts remain read-only.

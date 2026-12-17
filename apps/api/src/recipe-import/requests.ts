@@ -34,9 +34,43 @@ function mappingSchema(allowAliases: boolean): object {
 const validateInput: ValidateFunction<ImportInput> = ajv.compile<ImportInput>({
   type: 'object',
   additionalProperties: false,
-  required: ['json', 'slug', 'categoryPublicIds', 'ingredients', 'units'],
+  required: ['json', 'ingredients', 'units'],
+  if: { required: ['target'] },
+  else: { required: ['slug', 'categoryPublicIds'] },
+  allOf: [
+    {
+      if: {
+        required: ['target'],
+        properties: { target: { properties: { mode: { const: 'UPDATE' } } } },
+      },
+      then: { required: ['categoryPublicIds'] },
+    },
+  ],
   properties: {
     json: { type: 'string' },
+    target: {
+      oneOf: [
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['mode', 'recipePublicId'],
+          properties: {
+            mode: { const: 'UPDATE' },
+            recipePublicId: { type: 'string', format: 'uuid' },
+          },
+        },
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['mode', 'recipePublicId', 'variantKey'],
+          properties: {
+            mode: { const: 'ADD_VARIANT' },
+            recipePublicId: { type: 'string', format: 'uuid' },
+            variantKey: { type: 'string' },
+          },
+        },
+      ],
+    },
     slug: {
       type: 'string',
       pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$',

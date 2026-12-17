@@ -1,62 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
-import type { JSX, ReactNode, RefObject } from 'react';
+import { useEffect, useState } from 'react';
+import type { JSX, ReactNode, ReactPortal } from 'react';
+import { createPortal } from 'react-dom';
 
 interface RecipeEditorActionBarProperties {
   children: ReactNode;
+  label: string;
+  status: ReactNode;
 }
 
 export default function RecipeEditorActionBar(
   properties: RecipeEditorActionBarProperties,
-): JSX.Element {
-  const markerReference: RefObject<HTMLDivElement | null> = useRef<HTMLDivElement>(null);
-  const barReference: RefObject<HTMLDivElement | null> = useRef<HTMLDivElement>(null);
-  const [isPinned, setIsPinned] = useState<boolean>(false);
+): ReactPortal | null {
+  const [mount, setMount] = useState<HTMLElement | null>(null);
 
-  useEffect((): (() => void) | undefined => {
-    const marker: HTMLDivElement | null = markerReference.current;
-    const bar: HTMLDivElement | null = barReference.current;
-    if (marker === null || bar === null) return undefined;
-
-    const header: HTMLElement | null = document.querySelector<HTMLElement>('.head-bar');
-    let observer: IntersectionObserver | null = null;
-
-    function updateOffset(): void {
-      if (marker === null || bar === null) return;
-      const rootFontSize: number = Number.parseFloat(
-        window.getComputedStyle(document.documentElement).fontSize,
-      );
-      const topOffset: number = (header?.getBoundingClientRect().height ?? 0) + rootFontSize * 0.75;
-      bar.style.setProperty('--recipe-editor-toolbar-top', `${topOffset}px`);
-      observer?.disconnect();
-      observer = new IntersectionObserver(
-        (entries: IntersectionObserverEntry[]): void => {
-          const entry: IntersectionObserverEntry | undefined = entries[0];
-          if (entry !== undefined)
-            setIsPinned(!entry.isIntersecting && entry.boundingClientRect.top < topOffset);
-        },
-        { rootMargin: `-${topOffset}px 0px 0px 0px` },
-      );
-      observer.observe(marker);
-    }
-
-    updateOffset();
-    const resizeObserver: ResizeObserver = new ResizeObserver(updateOffset);
-    if (header !== null) resizeObserver.observe(header);
-    return (): void => {
-      observer?.disconnect();
-      resizeObserver.disconnect();
-    };
+  useEffect((): void => {
+    setMount(document.getElementById('recipe-editor-action-bar-mount'));
   }, []);
 
-  return (
-    <>
-      <div ref={markerReference} className="recipe-editor-action-bar__marker" aria-hidden="true" />
-      <div
-        ref={barReference}
-        className={`recipe-editor-action-bar${isPinned ? ' recipe-editor-action-bar--pinned' : ''}`}
-      >
-        {properties.children}
-      </div>
-    </>
+  if (mount === null) return null;
+
+  const actionBar: JSX.Element = (
+    <div className="recipe-editor-action-bar" role="group" aria-label={properties.label}>
+      <div className="recipe-editor-action-bar__controls">{properties.children}</div>
+      {properties.status}
+    </div>
   );
+  return createPortal(actionBar, mount);
 }

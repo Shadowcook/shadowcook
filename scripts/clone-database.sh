@@ -206,7 +206,7 @@ read_clone_extensions() {
 check_clone_docker_password_helper() {
   declare -F write_packaged_clone_helper >/dev/null \
     || fail 'Use clone-database.sh from the deployment archive to run outside the workspace.'
-  clone_node_image=node:24.13.0-alpine
+  clone_node_image=node:26.15.0-alpine
   docker image inspect "${clone_node_image}" >/dev/null 2>&1 || docker pull "${clone_node_image}" \
     || fail 'Could not load the Node.js image required for test password setup.'
 }

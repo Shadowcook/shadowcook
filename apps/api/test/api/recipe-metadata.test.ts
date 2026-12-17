@@ -20,6 +20,7 @@ import type { CookbookExport, ExportRevision } from '../../src/cookbook/export-t
 
 interface FactsResponse {
   publicId: string;
+  nameAliases: string[];
   metadata: RecipeContentMetadata;
   diet: RecipeDiet | null;
   createdAt: string;
@@ -41,13 +42,14 @@ let database: DisposablePostgresDatabase;
 let api: FastifyInstance;
 let tenant: TestTenant;
 let category: TestCategory;
+let user: TestUser;
 let cookie: string;
 
 before(async (): Promise<void> => {
   database = await createDisposablePostgresDatabase();
   api = createTestApi(database.pool);
   await api.ready();
-  const user: TestUser = await createTestUser(database.pool, { email: 'metadata@example.test' });
+  user = await createTestUser(database.pool, { email: 'metadata@example.test' });
   tenant = await assignTenantRole(database.pool, user.principalId, 'metadata-test', [
     'recipe:read',
     'recipe:create',
@@ -74,14 +76,18 @@ after(async (): Promise<void> => {
   if (database !== undefined) await database.close();
 });
 
-function path(publicId: string): string {
-  return `/cookbook/tenants/${tenant.slug}/recipes/${publicId}`;
+function path(publicId: string, cookbook: TestTenant = tenant): string {
+  return `/cookbook/tenants/${cookbook.slug}/recipes/${publicId}`;
 }
 
-async function create(slug: string, extra: Record<string, unknown> = {}): Promise<FactsResponse> {
+async function create(
+  slug: string,
+  extra: Record<string, unknown> = {},
+  cookbook: TestTenant = tenant,
+): Promise<FactsResponse> {
   const response: LightMyRequestResponse = await api.inject({
     method: 'POST',
-    url: `/cookbook/tenants/${tenant.slug}/recipes`,
+    url: `/cookbook/tenants/${cookbook.slug}/recipes`,
     headers: { cookie },
     payload: {
       title: slug,
@@ -98,10 +104,10 @@ async function create(slug: string, extra: Record<string, unknown> = {}): Promis
   return response.json<FactsResponse>();
 }
 
-async function publish(publicId: string): Promise<FactsResponse> {
+async function publish(publicId: string, cookbook: TestTenant = tenant): Promise<FactsResponse> {
   const response: LightMyRequestResponse = await api.inject({
     method: 'POST',
-    url: `${path(publicId)}/publish`,
+    url: `${path(publicId, cookbook)}/publish`,
     headers: { cookie },
   });
   assert.equal(response.statusCode, 200, response.body);
@@ -639,4 +645,207 @@ test('featured pagination retains a page seed for guests and members until a rel
     const restored: FeaturedPage = await load(seedQuery);
     assert.deepEqual(restored.recipes, initial.recipes);
   }
+});
+
+test('recipe references resolve by public ID in the editor and from published descriptions', async (): Promise<void> => {
+  const title: string = 'Tomato sauce';
+  const target: FactsResponse = await create('linked-tomato-sauce', { title });
+  const unlisted: FactsResponse = await create('unrelated-recipe');
+  const catalogue: string = `/cookbook/tenants/${tenant.slug}/editor-catalogue/recipes`;
+  const lookup: LightMyRequestResponse = await api.inject({
+    method: 'GET',
+    url: `${catalogue}?publicIds=${target.publicId.toUpperCase()},${unlisted.publicId}&search=no-match`,
+    headers: { cookie },
+  });
+  assert.equal(lookup.statusCode, 200, lookup.body);
+  assert.deepEqual(lookup.json().recipes, [
+    { publicId: target.publicId, title },
+    { publicId: unlisted.publicId, title: 'unrelated-recipe' },
+  ]);
+  const invalid: LightMyRequestResponse = await api.inject({
+    method: 'GET',
+    url: `${catalogue}?publicIds=invalid`,
+    headers: { cookie },
+  });
+  assert.equal(invalid.statusCode, 400, invalid.body);
+
+  const source: FactsResponse = await create('recipe-with-linked-description', {
+    summary: `Serve with {recipe:${target.publicId}} or {recipe:${unlisted.publicId}}.`,
+  });
+  await publish(target.publicId);
+  await publish(source.publicId);
+  const response: LightMyRequestResponse = await api.inject({
+    method: 'GET',
+    url: `/cookbook/recipes/${source.publicId}`,
+    headers: { cookie },
+  });
+  assert.equal(response.statusCode, 200, response.body);
+  assert.deepEqual(response.json().recipe_links, [
+    { public_id: target.publicId, slug: 'linked-tomato-sauce', title },
+  ]);
+});
+
+test('alternate names follow draft and published search, revision history, and export', async (): Promise<void> => {
+  const title: string = 'Käsknöpfle nach österreichischer Hüttenart';
+  const slug: string = 'kaesknoepfle-huettenart';
+  const created: FactsResponse = await create(slug, {
+    title,
+    nameAliases: [' Kaesespaetzle ', 'Kaesespaetzle', 'Käsespätzle'],
+  });
+  assert.deepEqual(created.nameAliases, ['Kaesespaetzle', 'Käsespätzle']);
+
+  const cookbook: string = `/cookbook?tenantSlug=${tenant.slug}&recipeFilter=`;
+  const editor: string = `/cookbook/tenants/${tenant.slug}/editor-catalogue/recipes?search=`;
+  const management: string = `/cookbook/tenants/${tenant.slug}/recipes?filter=`;
+  const draft: string = `${path(created.publicId)}/draft`;
+
+  async function search(url: string): Promise<LightMyRequestResponse> {
+    const response: LightMyRequestResponse = await api.inject({
+      method: 'GET',
+      url,
+      headers: url.startsWith(cookbook) ? {} : { cookie },
+    });
+    assert.equal(response.statusCode, 200, response.body);
+    return response;
+  }
+
+  assert.deepEqual((await search(cookbook + 'Kaesespaetzle')).json().recipes, []);
+  assert.deepEqual((await search(editor + 'Kaesespaetzle')).json().recipes, [
+    { publicId: created.publicId, title },
+  ]);
+
+  await publish(created.publicId);
+  const publishedSearch: LightMyRequestResponse = await search(cookbook + 'KASESPATZLE');
+  assert.equal(publishedSearch.json().recipes[0].title, title);
+  assert.equal(publishedSearch.json().frontpage.totalRecipes, 1);
+  assert.equal(publishedSearch.json().frontpage.recipes[0].slug, slug);
+  assert.equal((await search(management + 'Kaesespaetzle')).json().totalRecipes, 1);
+
+  const draftPayload: Record<string, unknown> = {
+    title,
+    summary: '',
+    categoryPublicIds: [category.publicId],
+  };
+  async function update(extra: Record<string, unknown>): Promise<LightMyRequestResponse> {
+    return await api.inject({
+      method: 'PATCH',
+      url: draft,
+      headers: { cookie },
+      payload: { ...draftPayload, ...extra },
+    });
+  }
+
+  const invalid: LightMyRequestResponse = await update({ nameAliases: ['\n'] });
+  assert.equal(invalid.statusCode, 400);
+  const copied: LightMyRequestResponse = await update({});
+  assert.equal(copied.statusCode, 200, copied.body);
+  assert.deepEqual(copied.json<FactsResponse>().nameAliases, created.nameAliases);
+
+  const changed: LightMyRequestResponse = await update({ nameAliases: ['Hüttenspätzle'] });
+  assert.equal(changed.statusCode, 200, changed.body);
+  assert.equal((await search(editor + 'Hutten')).json().recipes[0].publicId, created.publicId);
+  assert.deepEqual(
+    (await search(cookbook + 'Hutten'))
+      .json()
+      .recipes.map((recipe: { slug: string }): string => recipe.slug),
+    [slug],
+  );
+  assert.deepEqual((await search(cookbook + 'Huttenspatzle')).json().recipes, []);
+  assert.equal((await search(cookbook + 'Kaesespaetzle')).json().recipes[0].slug, slug);
+
+  await publish(created.publicId);
+  assert.deepEqual((await search(cookbook + 'Kaesespaetzle')).json().recipes, []);
+  assert.equal((await search(cookbook + 'Huttenspatzle')).json().recipes[0].slug, slug);
+  const history: { revisions: { publicId: string }[] } = (
+    await search(`${path(created.publicId)}/revisions`)
+  ).json();
+  const firstVersion: LightMyRequestResponse = await search(
+    `${path(created.publicId)}/revisions/${history.revisions[1]!.publicId}`,
+  );
+  assert.deepEqual(firstVersion.json<FactsResponse>().nameAliases, created.nameAliases);
+
+  const cleared: LightMyRequestResponse = await update({ nameAliases: [] });
+  assert.equal(cleared.statusCode, 200, cleared.body);
+  assert.deepEqual(cleared.json<FactsResponse>().nameAliases, []);
+  const exported: CookbookExport = await loadCookbookExport(database.pool, tenant.id);
+  assert.deepEqual(
+    exported.revisions
+      .filter((revision: ExportRevision): boolean => revision.recipe_public_id === created.publicId)
+      .map((revision: ExportRevision): string[] => revision.name_aliases),
+    [created.nameAliases, ['Hüttenspätzle'], []],
+  );
+});
+
+test('global recipe search ranks published matches across cookbooks and respects recipe visibility', async (): Promise<void> => {
+  const otherCookbook: TestTenant = await assignTenantRole(
+    database.pool,
+    user.principalId,
+    'global-search-test',
+    ['recipe:create', 'recipe:publish', 'recipe:visibility-update'],
+  );
+  const otherCategory: TestCategory = await createTestCategory(
+    database.pool,
+    otherCookbook.id,
+    'Search results',
+    'search-results',
+  );
+  const first: FactsResponse = await create('global-normalized', {
+    title: 'Alpenpfanne',
+    nameAliases: ['Bergküche'],
+    isFeatured: false,
+  });
+  const other: FactsResponse = await create(
+    'global-other-cookbook',
+    {
+      title: 'Bergküche Spezial',
+      categoryPublicIds: [otherCategory.publicId],
+    },
+    otherCookbook,
+  );
+  const members: FactsResponse = await create('global-members', {
+    title: 'Bergküche für Mitglieder',
+    visibilityOverride: 'MEMBERS_ONLY',
+  });
+  const unlisted: FactsResponse = await create('global-unlisted', {
+    title: 'Bergküche unlisted',
+    discoverabilityOverride: 'UNLISTED',
+  });
+  await create('global-draft', { title: 'Bergküche draft' });
+  await publish(first.publicId);
+  await publish(other.publicId, otherCookbook);
+  await publish(members.publicId);
+  await publish(unlisted.publicId);
+
+  const url: string = '/cookbook/recipe-search?recipeFilter=BERGKUCHE';
+  const anonymous: LightMyRequestResponse = await api.inject({ method: 'GET', url });
+  assert.equal(anonymous.statusCode, 200, anonymous.body);
+  assert.match(String(anonymous.headers['cache-control']), /no-store/);
+  assert.deepEqual(
+    anonymous
+      .json<{ recipes: { public_id: string; cookbook_slug: string }[] }>()
+      .recipes.map((recipe: { public_id: string; cookbook_slug: string }): string[] => [
+        recipe.public_id,
+        recipe.cookbook_slug,
+      ]),
+    [
+      [first.publicId, tenant.slug],
+      [other.publicId, otherCookbook.slug],
+    ],
+  );
+  const member: LightMyRequestResponse = await api.inject({
+    method: 'GET',
+    url,
+    headers: { cookie },
+  });
+  assert.equal(member.statusCode, 200, member.body);
+  assert.deepEqual(
+    new Set(
+      member
+        .json<{ recipes: { public_id: string }[] }>()
+        .recipes.map((recipe: { public_id: string }): string => recipe.public_id),
+    ),
+    new Set([first.publicId, other.publicId, members.publicId]),
+  );
+  const next: LightMyRequestResponse = await api.inject({ method: 'GET', url: url + '&page=2' });
+  assert.deepEqual(next.json(), { recipes: [], page: 2, hasNextPage: false });
 });

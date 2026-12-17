@@ -226,6 +226,12 @@ export interface RecipeRevisionTable {
   published_at: Timestamp | null;
 }
 
+export interface RecipeRevisionNameAliasTable {
+  recipe_revision_id: Uuid;
+  alias: string;
+  sort_order: number;
+}
+
 export interface RecipeShareLinkTable {
   id: Generated<Uuid>;
   recipe_id: string;
@@ -422,6 +428,7 @@ export interface Database {
   user_invitation: UserInvitationTable;
   recipe: RecipeTable;
   recipe_revision: RecipeRevisionTable;
+  recipe_revision_name_alias: RecipeRevisionNameAliasTable;
   recipe_variant: RecipeVariantTable;
   recipe_revision_contributor: RecipeRevisionContributorTable;
   recipe_share_link: RecipeShareLinkTable;

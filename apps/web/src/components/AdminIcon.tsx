@@ -15,6 +15,7 @@ import {
   faCodeMerge,
   faCopy,
   faFloppyDisk,
+  faGripVertical,
   faKey,
   faPause,
   faPen,
@@ -46,6 +47,7 @@ type IconName =
   | 'edit'
   | 'enable'
   | 'expand'
+  | 'grip'
   | 'moveDown'
   | 'moveUp'
   | 'menu'
@@ -75,6 +77,7 @@ const iconByName: Readonly<Record<IconName, IconDefinition>> = {
   edit: faPen,
   enable: faPlay,
   expand: faChevronDown,
+  grip: faGripVertical,
   moveDown: faArrowDown,
   moveUp: faArrowUp,
   menu: faBars,

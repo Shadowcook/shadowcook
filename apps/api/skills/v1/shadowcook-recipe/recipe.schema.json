@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Shadowcook portable recipe v1",
-  "description": "One authored recipe with document-local ingredient, unit, step, entry, variant and recipe-reference keys. Structural validation must be followed by the semantic checks in references/format.md. Recipe import validates this document and requires explicit local catalogue mappings before creating a draft.",
+  "description": "One authored recipe with document-local ingredient, unit, step, entry, variant and recipe-reference keys. Structural validation must be followed by the semantic checks in references/format.md. Recipe import validates this document and requires explicit local catalogue mappings before saving a draft.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "formatVersion", "ingredients", "units", "recipe"],
@@ -320,6 +320,30 @@
       ]
     },
     "step": {
+      "oneOf": [
+        { "$ref": "#/definitions/authoredStep" },
+        { "$ref": "#/definitions/targetStepReference" }
+      ]
+    },
+    "targetStepReference": {
+      "type": "object",
+      "description": "A reference to a step in the target recipe. Only valid when adding a variant.",
+      "additionalProperties": false,
+      "required": ["key", "targetStep"],
+      "properties": {
+        "key": { "$ref": "#/definitions/key" },
+        "targetStep": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["recipePublicId", "stepKey"],
+          "properties": {
+            "recipePublicId": { "type": "string", "format": "uuid" },
+            "stepKey": { "type": "string", "format": "uuid" }
+          }
+        }
+      }
+    },
+    "authoredStep": {
       "type": "object",
       "additionalProperties": false,
       "required": ["key", "instruction", "entries"],
@@ -328,7 +352,8 @@
           "$ref": "#/definitions/key"
         },
         "instruction": {
-          "$ref": "#/definitions/nonEmptyText"
+          "description": "Authored Markdown source for one preparation step.",
+          "allOf": [{ "$ref": "#/definitions/nonEmptyText" }]
         },
         "entries": {
           "type": "array",
@@ -483,6 +508,7 @@
           "pattern": "\\S"
         },
         "summary": {
+          "description": "Authored Markdown source for the recipe description.",
           "type": ["string", "null"]
         },
         "categoryPaths": {

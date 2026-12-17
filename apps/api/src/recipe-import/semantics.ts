@@ -61,9 +61,21 @@ export function portableRecipeIssues(document: PortableRecipeDocument): ImportIs
     '/recipeReferences',
   );
   unique(
-    recipe.steps.flatMap((step): string[] => step.entries.map((entry): string => entry.key)),
+    recipe.steps.flatMap((step): string[] =>
+      'targetStep' in step ? [] : step.entries.map((entry): string => entry.key),
+    ),
     '/recipe/steps',
   );
+  const targetRecipes: Set<string> = new Set<string>();
+  const targetKeys: string[] = [];
+  for (const step of recipe.steps) {
+    if ('targetStep' in step) {
+      targetRecipes.add(step.targetStep.recipePublicId.toLowerCase());
+      targetKeys.push(step.targetStep.stepKey.toLowerCase());
+    }
+  }
+  unique(targetKeys, '/recipe/steps');
+  if (targetRecipes.size > 1) add('/recipe/steps', 'REFERENCE');
   const included: Set<string> = new Set();
   if (recipe.variants.filter((variant): boolean => variant.isDefault).length !== 1)
     add('/recipe/variants', 'VARIANT');
@@ -79,6 +91,7 @@ export function portableRecipeIssues(document: PortableRecipeDocument): ImportIs
   });
   if (stepKeys.some((key: string): boolean => !included.has(key))) add('/recipe/steps', 'VARIANT');
   recipe.steps.forEach((step, stepIndex: number): void => {
+    if ('targetStep' in step) return;
     for (const match of step.instruction.matchAll(/\{recipe:([^}]*)\}/g)) {
       if (!references.has(match[1]!)) add(`/recipe/steps/${stepIndex}/instruction`, 'REFERENCE');
     }
@@ -136,7 +149,10 @@ export function portableRecipeIssues(document: PortableRecipeDocument): ImportIs
     recipe.steps.length > 500 ||
     recipe.variants.length > 50 ||
     (document.recipeReferences?.length ?? 0) > 100 ||
-    recipe.steps.reduce((count: number, step): number => count + step.entries.length, 0) > 5000
+    recipe.steps.reduce(
+      (count: number, step): number => count + ('targetStep' in step ? 0 : step.entries.length),
+      0,
+    ) > 5000
   )
     add('/', 'LIMIT');
   return issues;

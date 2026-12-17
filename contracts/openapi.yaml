@@ -1929,7 +1929,8 @@ paths:
       operationId: previewRecipeImport
       summary: Validates portable recipe JSON and suggests cookbook-local catalogue
         matches without writing data.
-      description: 'Requires recipe:create in the target cookbook. File contents and
+      description:
+        'Requires recipe:create or recipe:update in the target cookbook. File contents and
         pasted JSON are submitted as the same json string. The document is validated
         against the bundled v1 schema and semantic rules without fetching its $schema
         or source URLs. Limit: 1 MiB UTF-8 text, nesting depth 64, 500 ingredients,
@@ -2057,8 +2058,18 @@ paths:
   /cookbook/tenants/{tenantSlug}/recipe-imports:
     post:
       operationId: importRecipeDraft
-      summary: Imports a portable recipe as one new draft after explicit catalogue mapping.
-      description: 'Requires recipe:create in the target cookbook. File contents and
+      summary: Imports a portable recipe into a new or existing draft after explicit catalogue mapping.
+      description: 'A new recipe requires recipe:create. Existing targets require recipe:update.
+        UPDATE replaces the draft title, summary, categories, steps and variants. Variant
+        keys are retained for matching slugs, and variant:create, variant:update and
+        variant:delete apply to the corresponding changes. ADD_VARIANT requires
+        variant:create and adds the selected source variant as a non-default variant.
+        It resolves targetStep references by stable step key in the selected recipe draft. Documents
+        with targetStep references require ADD_VARIANT and must identify that same recipe.
+        Referenced steps use their existing catalogue assignments. It also reuses authored
+        steps with matching instructions and ordered entries after catalogue mapping. New steps are inserted in the imported order. Existing variants keep
+        their memberships and step order. Existing
+        recipe IDs, slugs and published revisions are retained. File contents and
         pasted JSON are submitted as the same json string. The document is validated
         against the bundled v1 schema and semantic rules without fetching its $schema
         or source URLs. Limit: 1 MiB UTF-8 text, nesting depth 64, 500 ingredients,
@@ -2086,6 +2097,27 @@ paths:
               $ref: '#/components/schemas/RecipeImportInput'
       responses:
         default: { $ref: '#/components/responses/UnexpectedError' }
+        '200':
+          description: Existing recipe draft updated with the target public ID and slug.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - publicId
+                  - slug
+                properties:
+                  publicId:
+                    type: string
+                    format: uuid
+                  slug:
+                    type: string
         '201':
           description: Draft created with new local public ID and selected URL slug.
           headers:
@@ -2108,7 +2140,8 @@ paths:
                   slug:
                     type: string
         '400':
-          description: INVALID_RECIPE_IMPORT or INVALID_RECIPE_DOCUMENT. Document failures
+          description:
+            INVALID_RECIPE_IMPORT, INVALID_RECIPE_DOCUMENT or IMPORT_TARGET_STEP_RECIPE_REQUIRED. Document failures
             include stable issue codes and JSON paths.
           headers:
             Cache-Control:
@@ -2128,7 +2161,7 @@ paths:
         '401':
           $ref: '#/components/responses/AuthenticationRequired'
         '403':
-          description: TENANT_PERMISSION_REQUIRED, PASSWORD_CHANGE_REQUIRED or IMPORT_CREATE_PERMISSION_REQUIRED or IMPORT_ALIAS_PERMISSION_REQUIRED.
+          description: TENANT_PERMISSION_REQUIRED, PASSWORD_CHANGE_REQUIRED or IMPORT_CREATE_PERMISSION_REQUIRED or IMPORT_ALIAS_PERMISSION_REQUIRED or IMPORT_VARIANT_PERMISSION_REQUIRED.
           headers:
             Cache-Control:
               schema:
@@ -2145,7 +2178,7 @@ paths:
                     ],
                 }
         '404':
-          description: TENANT_NOT_FOUND.
+          description: TENANT_NOT_FOUND or RECIPE_NOT_FOUND.
           headers:
             Cache-Control:
               schema:
@@ -2195,7 +2228,7 @@ paths:
                 }
         '409':
           description: IMPORT_MAPPING_INVALID, IMPORT_UNIT_MISMATCH, IMPORT_CATALOGUE_CONFLICT,
-            INVALID_RECIPE_CATEGORY or RECIPE_IMPORT_CONFLICT. No recipe or catalogue
+            INVALID_RECIPE_CATEGORY, IMPORT_VARIANT_SLUG_CONFLICT, IMPORT_STEP_ORDER_CONFLICT, IMPORT_TARGET_STEP_MISSING or RECIPE_IMPORT_CONFLICT. No recipe or catalogue
             changes are committed.
           headers:
             Cache-Control:
@@ -2212,11 +2245,82 @@ paths:
                       { '$ref': '#/components/schemas/UnhandledApiError' },
                     ],
                 }
+  /cookbook/tenants/{tenantSlug}/recipe-imports/targets:
+    get:
+      operationId: searchRecipeImportTargets
+      summary: Finds an existing recipe for an update or variant import.
+      description: Requires recipe:update. Supply exactly one query parameter, title or search.
+        Returns active recipes in the target cookbook, using the draft title when present.
+        Title suggestions include partial title matches and return at most 10 recipes.
+        Search results match titles and URL slugs and return at most 25 recipes.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: tenantSlug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: title
+          in: query
+          description: The current imported title used to suggest target recipes.
+          schema:
+            type: string
+            maxLength: 240
+        - name: search
+          in: query
+          description: A user-entered search term.
+          schema:
+            type: string
+            maxLength: 240
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        '200':
+          description: Ranked candidates. Empty query text returns an empty list.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [recipes]
+                properties:
+                  recipes:
+                    type: array
+                    maxItems: 25
+                    items:
+                      $ref: '#/components/schemas/RecipeImportTargetOption'
+        '400':
+          description: INVALID_RECIPE_IMPORT for an invalid search request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeImportError'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: TENANT_PERMISSION_REQUIRED or PASSWORD_CHANGE_REQUIRED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeImportError'
+        '404':
+          description: TENANT_NOT_FOUND.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeImportError'
   /cookbook/tenants/{tenantSlug}/recipe-imports/catalogue:
     get:
       operationId: searchRecipeImportCatalogue
       summary: Searches visible ingredients or units while reviewing an import.
-      description: Requires recipe:create. Ingredients belong to the receiving cookbook;
+      description:
+        Requires recipe:create or recipe:update. Ingredients belong to the receiving cookbook;
         units are instance-owned or belong to that cookbook. Searches names, aliases,
         unit symbols and stored unit translations. Returns at most 25 candidates. An empty search returns the first 25 visible entries.
       security:
@@ -6207,7 +6311,7 @@ paths:
     post:
       operationId: modelContextProtocol
       summary: Serves authenticated Shadowcook Model Context Protocol tools.
-      description: Active OAuth access tokens and service-account bearer tokens are accepted. Tools can search recipes and create or modify drafts; none publish or delete recipes. The public web proxy serves this endpoint at /api/mcp and through the direct /mcp alias. OAuth discovery advertises the canonical resource at PUBLIC_API_ORIGIN/mcp. The tools/list input schemas represent nullable fields with anyOf containing separate non-null and null branches; UUID formats remain on string branches. Recipe summary and unit equivalenceAmount/referenceUnitPublicId remain optional and accept explicit null. Tool argument objects have additionalProperties set to false.
+      description: Active OAuth access tokens and service-account bearer tokens are accepted. Tools can search recipes and create or modify drafts; none publish or delete recipes. The public web proxy serves this endpoint at /api/mcp and through the direct /mcp alias. OAuth discovery advertises the canonical resource at PUBLIC_API_ORIGIN/mcp. The tools/list input schemas represent nullable fields with anyOf containing separate non-null and null branches; UUID formats remain on string branches. Recipe summary and unit equivalenceAmount/referenceUnitPublicId remain optional and accept explicit null. Recipe draft creation and update accept the optional nameAliases array described in RecipeNameAliases. Omitting it on update preserves the names. Tool argument objects have additionalProperties set to false.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -6691,6 +6795,73 @@ paths:
         '401': { description: Authentication is required }
         '403': { description: An instance permission is required }
         '404': { description: The template key is unknown }
+  /cookbook/recipe-search:
+    get:
+      operationId: searchRecipesAcrossCookbooks
+      summary: Searches published, discoverable recipes across accessible cookbooks.
+      description: Uses accent-insensitive title, alternate-name and summary matching. Best-match rank, title and recipe public ID determine order. Blank or punctuation-only queries return no results. A session can include recipes accessible through cookbook membership or recipe visibility permissions. Unlisted recipes are excluded.
+      security: [{}, { sessionCookie: [] }]
+      parameters:
+        - name: recipeFilter
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: diet
+          in: query
+          description: VEGAN matches vegan recipes, VEGETARIAN also matches vegan recipes, and OMNI matches all explicitly classified recipes. At least one visible published variant must match.
+          schema: { type: string, enum: [VEGAN, VEGETARIAN, OMNI] }
+        - name: page
+          in: query
+          description: One-based page of up to 50 results. Omitted or invalid values select the first page.
+          schema: { type: integer, minimum: 1, maximum: 2147483647, default: 1 }
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        '200':
+          description: The requested page of ranked matches with the originating cookbook for each match.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [recipes, page, hasNextPage]
+                properties:
+                  page: { type: integer, minimum: 1 }
+                  hasNextPage: { type: boolean }
+                  recipes:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        [public_id, slug, title, summary, image_url, cookbook_slug, cookbook_name]
+                      properties:
+                        public_id: { type: string, format: uuid }
+                        slug: { type: string }
+                        title: { type: string }
+                        summary: { type: [string, 'null'], description: Authored Markdown source. }
+                        image_url: { type: [string, 'null'] }
+                        cookbook_slug: { type: string }
+                        cookbook_name: { type: string }
+        '400':
+          description: INVALID_RECIPE_FILTER for an invalid diet filter.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, error]
+                properties:
+                  code: { const: INVALID_RECIPE_FILTER }
+                  error: { type: string }
+        '403':
+          description: PASSWORD_CHANGE_REQUIRED or COOKBOOK_NAME_RESET_REQUIRED.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, error]
+                properties:
+                  code: { enum: [PASSWORD_CHANGE_REQUIRED, COOKBOOK_NAME_RESET_REQUIRED] }
+                  error: { type: string }
   /cookbook:
     get:
       operationId: getCookbook
@@ -6707,7 +6878,7 @@ paths:
         - name: recipeFilter
           in: query
           required: false
-          description: Accent-insensitive recipe filter for titles and summaries. Non-alphanumeric ASCII characters are word separators. The recipes response contains all matching accessible discoverable recipes regardless of featured state; the frontpage response remains limited to matching featured recipes. Exact title, title phrase, title token, summary phrase, and summary token matches are returned in that order.
+          description: Accent-insensitive recipe filter for titles, alternate names, and summaries. Non-alphanumeric ASCII characters are word separators. The recipes response contains all matching accessible discoverable recipes regardless of featured state; the frontpage response remains limited to matching featured recipes. The best match determines rank. Exact name, name phrase, name token, summary phrase, and summary token matches are returned in that order.
           schema: { type: string, maxLength: 200 }
         - name: diet
           in: query
@@ -7298,6 +7469,126 @@ paths:
                       { '$ref': '#/components/schemas/UnhandledApiError' },
                     ],
                 }
+  /cookbook/recipes/{publicId}/sticky-notes:
+    parameters:
+      - $ref: '#/components/parameters/RecipePublicId'
+      - $ref: '#/components/parameters/StickyNoteShareToken'
+    get:
+      operationId: listRecipeStickyNotes
+      summary: Lists the signed-in user's private notes on a published recipe description and its readable steps.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: The user's notes on the recipe. A share link allows access to the description note and limits step notes to default-variant steps.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/StickyNoteCacheControl' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notes]
+                properties:
+                  notes:
+                    type: array
+                    items: { $ref: '#/components/schemas/StickyNote' }
+                  descriptionNote:
+                    description: The private description note, present only when the signed-in user has saved one.
+                    $ref: '#/components/schemas/StickyNoteInput'
+        '401': { $ref: '#/components/responses/StickyNoteAuthenticationRequired' }
+        '403': { $ref: '#/components/responses/StickyNotePasswordChangeRequired' }
+        '404': { $ref: '#/components/responses/StickyNoteTargetUnavailable' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+  /cookbook/recipes/{publicId}/sticky-notes/description:
+    parameters:
+      - $ref: '#/components/parameters/RecipePublicId'
+      - $ref: '#/components/parameters/StickyNoteShareToken'
+    put:
+      operationId: saveRecipeDescriptionStickyNote
+      summary: Creates or replaces the signed-in user's private description note on a readable published recipe.
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StickyNoteInput' }
+      responses:
+        '200':
+          description: The saved description note.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/StickyNoteCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StickyNoteInput' }
+        '401': { $ref: '#/components/responses/StickyNoteAuthenticationRequired' }
+        '403': { $ref: '#/components/responses/StickyNotePasswordChangeRequired' }
+        '404': { $ref: '#/components/responses/StickyNoteTargetUnavailable' }
+        '422':
+          description: INVALID_STICKY_NOTE. The body or color is invalid.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+    delete:
+      operationId: deleteRecipeDescriptionStickyNote
+      summary: Removes the signed-in user's private description note from a readable published recipe.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '204':
+          description: The description note is absent for the signed-in user.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/StickyNoteCacheControl' }
+        '401': { $ref: '#/components/responses/StickyNoteAuthenticationRequired' }
+        '403': { $ref: '#/components/responses/StickyNotePasswordChangeRequired' }
+        '404': { $ref: '#/components/responses/StickyNoteTargetUnavailable' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+  /cookbook/recipes/{publicId}/sticky-notes/{stepId}:
+    parameters:
+      - $ref: '#/components/parameters/RecipePublicId'
+      - $ref: '#/components/parameters/StickyNoteShareToken'
+      - name: stepId
+        in: path
+        required: true
+        description: The step's public_id from the currently published recipe.
+        schema: { type: string, format: uuid }
+    put:
+      operationId: saveRecipeStickyNote
+      summary: Creates or replaces the signed-in user's private note on a readable published step.
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StickyNoteInput' }
+      responses:
+        '200':
+          description: The saved sticky note.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/StickyNoteCacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StickyNote' }
+        '401': { $ref: '#/components/responses/StickyNoteAuthenticationRequired' }
+        '403': { $ref: '#/components/responses/StickyNotePasswordChangeRequired' }
+        '404': { $ref: '#/components/responses/StickyNoteTargetUnavailable' }
+        '422':
+          description: INVALID_STICKY_NOTE. The body or color is invalid.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
+    delete:
+      operationId: deleteRecipeStickyNote
+      summary: Removes the signed-in user's private note from a readable published step.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '204':
+          description: The note is absent from the step for the signed-in user.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/StickyNoteCacheControl' }
+        '401': { $ref: '#/components/responses/StickyNoteAuthenticationRequired' }
+        '403': { $ref: '#/components/responses/StickyNotePasswordChangeRequired' }
+        '404': { $ref: '#/components/responses/StickyNoteTargetUnavailable' }
+        default: { $ref: '#/components/responses/UnexpectedError' }
   /cookbook/tenants/{tenantSlug}/drafts:
     get:
       operationId: listRecipeDrafts
@@ -7351,7 +7642,7 @@ paths:
         - name: filter
           in: query
           required: false
-          description: Accent-insensitive recipe filter for titles and summaries. Non-alphanumeric ASCII characters are word separators. Exact title, title phrase, title token, summary phrase, and summary token matches are returned in that order.
+          description: Accent-insensitive recipe filter for titles, alternate names, and summaries. Non-alphanumeric ASCII characters are word separators. The best match determines rank. Exact name, name phrase, name token, summary phrase, and summary token matches are returned in that order.
           schema: { type: string, maxLength: 200 }
       responses:
         default: { $ref: '#/components/responses/UnexpectedError' }
@@ -8092,18 +8383,33 @@ paths:
     get:
       operationId: searchRecipeEditorRecipes
       summary: Searches up to one hundred recipes for recipe links in the recipe editor.
+      description: Requires recipe:create or recipe:update. Callers with recipe:update receive the current draft title when available. Other callers receive published titles for recipes they can read.
       security: [{ sessionCookie: [] }, { bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/TenantSlug'
         - name: search
           in: query
           required: false
-          description: Accent-insensitive title search. Non-alphanumeric ASCII characters are word separators.
+          description: Accent-insensitive search of titles and alternate names from the current draft or published revision. Non-alphanumeric ASCII characters are word separators.
           schema: { type: string, maxLength: 200 }
+        - name: publicIds
+          in: query
+          required: false
+          style: form
+          explode: false
+          description: Resolve exact recipe references by public ID within the cookbook. When supplied, search is ignored.
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items: { type: string, format: uuid }
       responses:
         default: { $ref: '#/components/responses/UnexpectedError' }
         '200':
           description: Matching recipes.
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
           content:
             application/json:
               schema:
@@ -8115,6 +8421,18 @@ paths:
                     type: array
                     maxItems: 100
                     items: { $ref: '#/components/schemas/EditorRecipe' }
+        '400':
+          description: Invalid recipe references.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '401': { $ref: '#/components/responses/AuthenticationRequired' }
+        '403': { $ref: '#/components/responses/TenantPermissionRequired' }
+        '404':
+          description: The requested cookbook is disabled or does not exist.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
   /cookbook/tenants/{tenantSlug}/ingredients:
     get:
       operationId: listTenantIngredients
@@ -8651,6 +8969,11 @@ paths:
           }
 components:
   parameters:
+    StickyNoteShareToken:
+      name: X-Recipe-Share-Token
+      in: header
+      description: Optional active recipe share token used to authorize access to default-variant steps. The session cookie identifies the note owner.
+      schema: { type: string }
     TenantSlug:
       name: tenantSlug
       in: path
@@ -8666,7 +8989,26 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+  headers:
+    StickyNoteCacheControl:
+      description: Sticky note responses are private and must not be stored.
+      schema: { type: string, enum: ['private, no-store'] }
   responses:
+    StickyNoteAuthenticationRequired:
+      description: AUTHENTICATION_REQUIRED. An active user session is required.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    StickyNotePasswordChangeRequired:
+      description: PASSWORD_CHANGE_REQUIRED. The user must change their password first.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    StickyNoteTargetUnavailable:
+      description: STICKY_NOTE_TARGET_NOT_FOUND. The recipe or step is missing or inaccessible.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
     UnexpectedError:
       description: Safe framework request failure, unexpected server failure, unavailable web proxy upstream, or 403 COOKBOOK_NAME_RESET_REQUIRED for a browser session with pending cookbook identity repairs. Internal details are omitted. Unknown routes return 404 with NOT_FOUND.
       headers:
@@ -9005,6 +9347,26 @@ components:
             },
         }
   schemas:
+    StickyNoteColor:
+      type: string
+      enum: [yellow, orange, red, pink, purple, blue, teal, green]
+    StickyNoteInput:
+      type: object
+      required: [body, color]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: Markdown source. Leading and trailing whitespace is trimmed. Whitespace-only text is rejected.
+        color: { $ref: '#/components/schemas/StickyNoteColor' }
+    StickyNote:
+      allOf:
+        - $ref: '#/components/schemas/StickyNoteInput'
+        - type: object
+          required: [stepId]
+          properties:
+            stepId: { type: string, format: uuid }
     ReportAdministrationContext:
       {
         'type': 'object',
@@ -10050,14 +10412,49 @@ components:
       additionalProperties: false
       required:
         - json
-        - slug
-        - categoryPublicIds
         - ingredients
         - units
+      if:
+        required: [target]
+      else:
+        required: [slug, categoryPublicIds]
+      allOf:
+        - if:
+            required: [target]
+            properties:
+              target:
+                properties:
+                  mode:
+                    const: UPDATE
+          then:
+            required: [categoryPublicIds]
       properties:
         json:
           type: string
+        target:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [mode, recipePublicId]
+              properties:
+                mode:
+                  const: UPDATE
+                recipePublicId:
+                  type: string
+                  format: uuid
+            - type: object
+              additionalProperties: false
+              required: [mode, recipePublicId, variantKey]
+              properties:
+                mode:
+                  const: ADD_VARIANT
+                recipePublicId:
+                  type: string
+                  format: uuid
+                variantKey:
+                  type: string
         slug:
+          description: URL slug for a new recipe.
           type: string
           pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
           maxLength: 160
@@ -10073,6 +10470,7 @@ components:
               - recipes
               - settings
         categoryPublicIds:
+          description: Category assignments for a new recipe or UPDATE.
           type: array
           items:
             type: string
@@ -10090,18 +10488,39 @@ components:
             $ref: '#/components/schemas/RecipeImportUnitMapping'
           maxItems: 200
       description:
-        Supply exactly one mapping for every ingredient/unit used by any recipe step. Unused catalogue
+        Supply exactly one mapping for every ingredient/unit used by the imported steps. ADD_VARIANT
+        uses only the selected variant’s authored steps. Referenced steps retain existing
+        catalogue assignments. Unused catalogue
         declarations are ignored. Source public IDs are not local mapping targets.
+    RecipeImportTargetOption:
+      type: object
+      additionalProperties: false
+      required: [publicId, slug, title]
+      properties:
+        publicId:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
     RecipeImportPreview:
       type: object
       additionalProperties: false
       required:
         - document
         - categories
+        - recipes
         - permissions
         - ingredients
         - units
       properties:
+        recipes:
+          type: array
+          description: The active target of an explicit step reference when the principal has recipe:update.
+          maxItems: 1
+          items:
+            $ref: '#/components/schemas/RecipeImportTargetOption'
         categories:
           type: array
           items:
@@ -10112,11 +10531,17 @@ components:
           type: object
           additionalProperties: false
           required:
+            - canCreateRecipe
+            - canUpdateRecipe
             - canCreateIngredients
             - canCreateUnits
             - canCreateVariants
             - canAddIngredientAliases
           properties:
+            canCreateRecipe:
+              type: boolean
+            canUpdateRecipe:
+              type: boolean
             canCreateIngredients:
               type: boolean
             canCreateUnits:
@@ -10324,7 +10749,7 @@ components:
               public_id: { type: string, format: uuid }
               slug: { type: string }
               title: { type: string }
-              summary: { type: [string, 'null'] }
+              summary: { type: [string, 'null'], description: Authored Markdown source. }
     AiContextVariant:
       type: object
       additionalProperties: false
@@ -10342,7 +10767,19 @@ components:
       type: object
       additionalProperties: false
       required:
-        [publicId, slug, title, summary, metadata, diet, createdAt, updatedAt, variants, steps]
+        [
+          publicId,
+          slug,
+          title,
+          summary,
+          nameAliases,
+          metadata,
+          diet,
+          createdAt,
+          updatedAt,
+          variants,
+          steps,
+        ]
       properties:
         metadata: { $ref: '#/components/schemas/RecipeContentMetadata' }
         diet: { $ref: '#/components/schemas/RecipeDiet' }
@@ -10351,7 +10788,8 @@ components:
         publicId: { type: string, format: uuid }
         slug: { type: string }
         title: { type: string }
-        summary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: Authored Markdown source. }
+        nameAliases: { $ref: '#/components/schemas/RecipeNameAliases' }
         variants:
           type: array
           items: { $ref: '#/components/schemas/AiContextVariant' }
@@ -10360,11 +10798,17 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [public_id, sort_order, instruction, ingredients]
+            required: [public_id, step_key, sort_order, instruction, ingredients]
             properties:
               public_id: { type: string, format: uuid }
+              step_key:
+                {
+                  type: string,
+                  format: uuid,
+                  description: Stable step key across recipe revisions.,
+                }
               sort_order: { type: integer }
-              instruction: { type: string }
+              instruction: { type: string, description: Authored Markdown source. }
               ingredients:
                 type: array
                 items:
@@ -10430,6 +10874,7 @@ components:
           published_at,
           title,
           summary,
+          name_aliases,
           metadata,
           diet,
           categories,
@@ -10444,7 +10889,8 @@ components:
         status: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
         published_at: { type: [string, 'null'], format: date-time }
         title: { type: string }
-        summary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: Authored Markdown source. }
+        name_aliases: { $ref: '#/components/schemas/RecipeNameAliases' }
         categories:
           type: array
           items:
@@ -10467,7 +10913,7 @@ components:
               public_id: { type: string, format: uuid }
               step_key: { type: string, format: uuid }
               sort_order: { type: integer }
-              instruction: { type: string }
+              instruction: { type: string, description: Authored Markdown source. }
               ingredients:
                 type: array
                 items:
@@ -10720,7 +11166,10 @@ components:
         revision_no: { type: integer, minimum: 1 }
         status: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
         title: { type: string }
-        summary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: Authored Markdown source. }
+        name_aliases:
+          $ref: '#/components/schemas/RecipeNameAliases'
+          description: Older version 1 archives may omit this field.
         version: { type: integer, minimum: 1 }
         author_display_name:
           {
@@ -10771,7 +11220,10 @@ components:
         step_key: { type: string, format: uuid }
         sort_order: { type: integer, minimum: 0 }
         instruction:
-          { type: string, description: Authored content with recipe reference tokens preserved. }
+          {
+            type: string,
+            description: Authored Markdown source with recipe reference tokens preserved.,
+          }
     ExportIngredientUsage:
       type: object
       additionalProperties: false
@@ -11216,6 +11668,15 @@ components:
           type: [string, 'null']
           maxLength: 4000
           description: Authored free text, including line breaks. Empty or whitespace-only input clears this field. No catalogue association.
+    RecipeNameAliases:
+      type: array
+      maxItems: 20
+      items:
+        type: string
+        minLength: 1
+        maxLength: 240
+        pattern: '^[^\r\n\x00]*[^\s\x00][^\r\n\x00]*$'
+      description: Authored alternate names for recipe search, in editor order. Writes trim names and remove duplicate strings.
     RecipeDraftInput:
       description: Top-level metadata and diet project the selected variant, or the default variant when no selection exists. Legacy recipe writes of these fields update the default variant only.
       type: object
@@ -11225,7 +11686,10 @@ components:
         metadata: { $ref: '#/components/schemas/RecipeContentMetadata' }
         diet: { $ref: '#/components/schemas/RecipeDiet' }
         title: { type: string, minLength: 1, maxLength: 240 }
-        summary: { type: string, maxLength: 2000 }
+        summary: { type: string, maxLength: 2000, description: Authored Markdown source. }
+        nameAliases:
+          $ref: '#/components/schemas/RecipeNameAliases'
+          description: Omitting this field preserves the current names. An empty array clears them.
         categoryPublicIds:
           type: array
           items: { type: string, format: uuid }
@@ -11256,7 +11720,10 @@ components:
         metadata: { $ref: '#/components/schemas/RecipeContentMetadata' }
         diet: { $ref: '#/components/schemas/RecipeDiet' }
         title: { type: string, minLength: 1, maxLength: 240 }
-        summary: { type: string, maxLength: 2000 }
+        summary: { type: string, maxLength: 2000, description: Authored Markdown source. }
+        nameAliases:
+          $ref: '#/components/schemas/RecipeNameAliases'
+          description: Omitting this field creates the recipe without alternate names.
         categoryPublicIds:
           type: array
           items: { type: string, format: uuid }
@@ -11274,6 +11741,7 @@ components:
           slug,
           title,
           summary,
+          nameAliases,
           categoryPublicIds,
           visibilityOverride,
           discoverabilityOverride,
@@ -11300,7 +11768,8 @@ components:
         publicId: { type: string, format: uuid }
         slug: { type: string }
         title: { type: string }
-        summary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: Authored Markdown source. }
+        nameAliases: { $ref: '#/components/schemas/RecipeNameAliases' }
         categoryPublicIds: { type: array, items: { type: string, format: uuid } }
         visibilityOverride: { type: [string, 'null'], enum: [PRIVATE, MEMBERS_ONLY, PUBLIC, null] }
         discoverabilityOverride: { type: [string, 'null'], enum: [DISCOVERABLE, UNLISTED, null] }
@@ -11333,6 +11802,7 @@ components:
           publishedAt,
           title,
           summary,
+          nameAliases,
           metadata,
           diet,
           createdAt,
@@ -11354,7 +11824,8 @@ components:
         diet: { $ref: '#/components/schemas/RecipeDiet' }
         createdAt: { $ref: '#/components/schemas/RecipeCreatedAt' }
         updatedAt: { $ref: '#/components/schemas/RecipeUpdatedAt' }
-        summary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: Authored Markdown source. }
+        nameAliases: { $ref: '#/components/schemas/RecipeNameAliases' }
         categories:
           type: array
           items: { $ref: '#/components/schemas/RecipeRevisionCategory' }
@@ -11378,7 +11849,7 @@ components:
       properties:
         stepKey: { type: string, format: uuid }
         sortOrder: { type: integer, minimum: 0 }
-        instruction: { type: string }
+        instruction: { type: string, description: Authored Markdown source. }
         ingredients:
           type: array
           items: { $ref: '#/components/schemas/RecipeRevisionUsage' }
@@ -11488,7 +11959,7 @@ components:
           $ref: '#/components/schemas/CookbookRecipeDetail/properties/version'
         slug: { type: string }
         title: { type: string }
-        summary: { type: [string, 'null'] }
+        summary: { type: [string, 'null'], description: Authored Markdown source. }
         creator_display_name:
           $ref: '#/components/schemas/CookbookRecipeDetail/properties/creator_display_name'
         contributors:
@@ -11767,6 +12238,7 @@ components:
           type: string
         summary:
           type: [string, 'null']
+          description: Authored Markdown source.
         diet:
           $ref: '#/components/schemas/RecipeDiet'
         variants:
@@ -11856,6 +12328,7 @@ components:
           type: string
         summary:
           type: [string, 'null']
+          description: Authored Markdown source.
         creator_display_name:
           type: [string, 'null']
           description: Current display name of the principal that created the earliest recipe revision. Human creators use their account display name; service creators use their service-account name. No account identifiers or authentication data are exposed. Null when that revision has no creator.
@@ -11877,6 +12350,7 @@ components:
           items:
             $ref: '#/components/schemas/CookbookRecipeStep'
         recipe_links:
+          description: Accessible same-cookbook recipes referenced by the summary or the selected variant’s steps.
           type: array
           items: { $ref: '#/components/schemas/RecipeLink' }
     RecipeContributor:
@@ -11898,6 +12372,7 @@ components:
           minimum: 0
         instruction:
           type: string
+          description: Authored Markdown source.
         ingredients:
           type: array
           items:
@@ -11965,7 +12440,7 @@ components:
         id: { type: string, format: uuid }
         stepKey:
           { type: string, format: uuid, description: Stable step identity across recipe revisions. }
-        instruction: { type: string }
+        instruction: { type: string, description: Authored Markdown source. }
         sortOrder: { type: integer, minimum: 0 }
         ingredients:
           type: array
@@ -11987,7 +12462,7 @@ components:
         instruction:
           type: string
           minLength: 1
-          description: Authored preparation text. Whitespace and line breaks are preserved verbatim.
+          description: Authored preparation Markdown. Whitespace and line breaks are preserved verbatim.
         ingredients:
           type: array
           items: { $ref: '#/components/schemas/RecipeDraftUsageInput' }

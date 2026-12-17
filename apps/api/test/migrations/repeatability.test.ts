@@ -37,7 +37,9 @@ test('migrations are repeatable without changing the migration ledger', async ()
     'SELECT id, checksum FROM application_schema_migration ORDER BY id',
   );
   assert.deepEqual(afterResult.rows, beforeResult.rows);
-  assert.equal(afterResult.rows.length, 4);
+  assert.equal(afterResult.rows.length, 6);
+  assert.match(afterResult.rows[5]!.id, /^\d{14}_recipe_name_aliases$/);
+  assert.match(afterResult.rows[4]!.id, /^\d{14}_recipe_sticky_notes$/);
   assert.match(afterResult.rows[3]!.id, /^\d{14}_ingredient_usage_amounts$/);
   assert.match(afterResult.rows[2]!.id, /^\d{14}_administrative_audit$/);
   assert.match(afterResult.rows[1]!.id, /^\d{14}_cookbook_name_reset$/);

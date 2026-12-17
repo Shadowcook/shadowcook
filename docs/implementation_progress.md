@@ -1,5 +1,25 @@
 # Shadowcook 2.0 implementation progress
 
+### Recipe Markdown
+
+- Added Markdown rendering for recipe descriptions, preparation steps, and private sticky notes. Recipe PDFs and metadata use readable text extracted from Markdown. The recipe authoring skill describes Markdown in portable recipe JSON (architecture: [Cookbook navigation, reading, and editing](ARCHITECTURE.md#cookbook-navigation-reading-and-editing), [Private sticky notes](ARCHITECTURE.md#private-sticky-notes), and [Public recipe authoring skill](ARCHITECTURE.md#public-recipe-authoring-skill)).
+- Recipe PDFs render formatted Markdown in descriptions and preparation instructions, including the recipe editor's formatting options, lists, and clickable links (architecture: [PDF export](ARCHITECTURE.md#pdf-export)).
+- Added formatting buttons for descriptions and step instructions to the central recipe editor action bar.
+
+### Recipe editor toolbar
+
+- Moved recipe editor actions into a full-width toolbar directly below the global header. The toolbar sticks to the top as the header and editor navigation scroll away (architecture: [Recipe editor](ARCHITECTURE.md#recipe-editor)).
+
+### Recipe search
+
+- Added cookbook-wide search in the header and preserved the live text filter within each category. Local search uses published recipe ranking and combines with the diet filter.
+- Added a paginated, linkable search across cookbooks with cookbook names and direct recipe links. Outside a cookbook the scope selector offers only “All cookbooks” (architecture: [Featured recipes and search](ARCHITECTURE.md#featured-recipes-and-search)).
+
+### Private recipe step notes
+
+- Added one private description note per user and published recipe. The note persists across revisions and variants and uses the same controls and session access rules as step notes (architecture: [Private sticky notes](ARCHITECTURE.md#private-sticky-notes)).
+- Added user-owned Sticky Notes to published recipe steps, with text editing, confirmed deletion, and eight colors. Session-only endpoints enforce current recipe access and keep notes out of recipe exports. The step foreign key cascades on deletion (architecture: [Private sticky notes](ARCHITECTURE.md#private-sticky-notes)).
+
 ### Ingredient quantities
 
 - The recipe editor accepts exact quantities, ranges, and authored text in one field. Point and comma work at either endpoint, readers and PDFs use the UI locale, and the shopping list adds both bounds exactly and shows qualitative quantities. The recipe import format and cookbook export carry the same quantity data (architecture: [Cookbook navigation, reading, and editing](ARCHITECTURE.md#cookbook-navigation-reading-and-editing) and [Public recipe authoring skill](ARCHITECTURE.md#public-recipe-authoring-skill)).
@@ -93,6 +113,10 @@ Implemented capabilities are documented in [ARCHITECTURE.md](ARCHITECTURE.md). U
 
 ## Completed architecture features
 
+### Recipe step and ingredient ordering
+
+- Drag handles reorder recipe steps and move ingredients within and across steps. A destination picker provides the same moves through keyboard and tap input. The existing step save persists the resulting order and assignments (architecture: [Recipe editor](ARCHITECTURE.md#recipe-editor)).
+
 ### Public recipe authoring skill
 
 - Public versioned skill, Draft-07 recipe JSON schema, format and icon guides, simple and variant examples, and a Python structural/semantic validator are exposed through the API and included in the downloadable skill ZIP (architecture: [Public recipe authoring skill](ARCHITECTURE.md#public-recipe-authoring-skill)).
@@ -106,6 +130,8 @@ Implemented capabilities are documented in [ARCHITECTURE.md](ARCHITECTURE.md). U
 
 - The Import Recipe action appears only in recipe management, above and to the right of Create Recipe; Create Recipe appears below on the left (architecture: [Recipe JSON upload and draft import](ARCHITECTURE.md#recipe-json-upload-and-draft-import)).
 - Page-wide JSON-file drops show a drag overlay, switch to file input and automatically validate the file before opening the recipe overview. The source step shows the filename. Localized errors cover multiple files, non-JSON files and the shared size limit; reading and submission block further drops (architecture: [Recipe JSON upload and draft import](ARCHITECTURE.md#recipe-json-upload-and-draft-import)).
+- Portable recipe v1 supports explicit target-step references for variant imports. The wizard selects the referenced recipe, and import links the variant to the existing step by its stable key. AI reader responses expose that key and the recipe skill explains how to use it (architecture: [Recipe JSON upload and draft import](ARCHITECTURE.md#recipe-json-upload-and-draft-import)).
+- The recipe JSON import wizard supports replacing an existing recipe's draft content or appending one selected variant with its own steps and catalogue mappings. Both operations preserve the recipe URL and published revision (architecture: [Recipe JSON upload and draft import](ARCHITECTURE.md#recipe-json-upload-and-draft-import)).
 - A deep-linkable cookbook import wizard accepts a JSON file or pasted JSON, validates the portable v1 format, and guides users through an informational overview, editable title/URL/category/variant name and slug head data, and ingredient/unit assignment tables with Next, Previous and Finish controls. Title edits appear in the overview and imported draft; titles require non-whitespace text and are limited to 240 characters. Variant names set to the locale default or left empty reset the variant slug to `default`; variant slugs remain editable and require valid, unique values. Choices survive backward navigation (architecture: [Recipe JSON upload and draft import](ARCHITECTURE.md#recipe-json-upload-and-draft-import)).
 - Assignment comboboxes show the permitted new-entry choice first, integrate catalogue search, retain original-entry suggestions above filtered existing entries, support keyboard navigation, and retain selected search results between steps. Existing ingredient mappings provide an explicit Add as alias checkbox gated by `ingredient:update`; alias additions participate in the import transaction. New-entry selections clear and disable the alias checkbox.
 - Cookbook-local ingredient names and aliases and visible unit definitions/translations provide ranked suggestions. Users can search existing entries or explicitly create new ones when permitted. Unknown unit definitions require selection; incompatible known definitions are rejected.
@@ -211,6 +237,7 @@ Implemented capabilities are documented in [ARCHITECTURE.md](ARCHITECTURE.md). U
 - Recipe editors show a localized "Back to Recipe" action for recipes with a published revision, including immediately after first publication. The link opens the live recipe using its saved slug; mobile layouts use a compact left-chevron icon (architecture: [Cookbook navigation, reading, and editing](ARCHITECTURE.md#cookbook-navigation-reading-and-editing)).
 - Recipe URL names receive debounced, tenant-scoped availability checks covering published and draft-only recipes. Localized field feedback blocks known conflicts during creation and metadata saving. Failed recipe, metadata, step, and variant writes use the shared error dialog with specific API-code messages; input is retained and OpenAPI documents availability and save errors (architecture: [Cookbook navigation, reading, and editing](ARCHITECTURE.md#cookbook-navigation-reading-and-editing)).
 - Recipe-list headers provide a localized create button for principals with `recipe:create`. Category context is retained in the new-editor URL and preselects the matching tenant category; Featured and views without a category leave the assignment empty. Creation controls and the new-editor route use the dedicated `canCreateRecipes` API capability (architecture: [Cookbook navigation, reading, and editing](ARCHITECTURE.md#cookbook-navigation-reading-and-editing)).
+- The recipe editor displays localized publication blockers in a reserved area of the action bar and provides a prominent notice when the cookbook has no categories. The notice explains the category requirement and how to continue with a draft (architecture: [Recipe editor](ARCHITECTURE.md#recipe-editor)).
 - Recipe drafts can be discarded from the editor and draft list after localized confirmation. The tenant-scoped transactional API requires `recipe:update`, retains published history and recipe metadata, and removes never-published recipes completely.
 
 - Recipe-step editors append steps and insert new steps immediately after any existing step.
@@ -324,3 +351,8 @@ Implemented capabilities are documented in [ARCHITECTURE.md](ARCHITECTURE.md). U
 ### Asynchronous administrative email recovery
 
 - [Destructive operations and account recovery](ARCHITECTURE.md#destructive-operations-and-account-recovery): administrator issuance now sends a one-hour recipient confirmation link. Completion runs independently of operator sessions, atomically changes the email, revokes access and records recipient confirmation. Localized dialogs, public confirmation page, additive migration and OpenAPI replace the token-relay workflow.
+
+### Alternate recipe names
+
+- Added revisioned alternate names to the localized recipe editor, recipe search and link search, revision history, AI readers, and cookbook export (architecture: [Recipe editor](ARCHITECTURE.md#recipe-editor)).
+- The recipe editor displays alternate names as individually editable and removable items, with an add field, keyboard entry, and duplicate feedback.

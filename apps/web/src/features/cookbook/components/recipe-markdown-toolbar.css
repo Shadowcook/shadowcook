@@ -1,0 +1,24 @@
+.recipe-markdown-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.recipe-editor-action-bar .recipe-markdown-toolbar button[aria-label] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0.35rem;
+  color: #4d4037;
+  background: #fffdf9;
+  border: 1px solid #d7cabb;
+  border-radius: 0.25rem;
+}
+.recipe-markdown-toolbar button:not(:disabled):hover {
+  background: #f2e8de;
+}
+.recipe-markdown-toolbar button span {
+  font-size: 0.7em;
+}

@@ -134,6 +134,14 @@ before(async (): Promise<void> => {
       [cookbook.id],
     );
     await client.query(
+      `INSERT INTO recipe_step_sticky_note (step_id, principal_id, body, color)
+       SELECT step.id, $2, 'Personal reminder excluded from export', 'teal'
+       FROM recipe_step AS step
+       INNER JOIN recipe ON recipe.published_revision_id = step.recipe_revision_id
+       WHERE recipe.tenant_id = $1`,
+      [cookbook.id, owner.principalId],
+    );
+    await client.query(
       `INSERT INTO recipe_variant (recipe_revision_id, variant_key, name, slug, is_default, is_visible)
        SELECT revision.id, gen_random_uuid(), variant.name, variant.slug, variant.is_default, variant.is_visible
        FROM recipe_revision AS revision INNER JOIN recipe ON recipe.id = revision.recipe_id
@@ -346,6 +354,7 @@ test('download preserves private and unpublished content, full history and all p
     );
   }
   const json: string = JSON.stringify(data);
+  assert.doesNotMatch(json, /Personal reminder excluded from export/);
   assert.doesNotMatch(
     json,
     /Foreign category|export-owner@example|password|token|principal_id|tenant_id|"id":/,
