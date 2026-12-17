@@ -1,7 +1,7 @@
 ---
 import type { Translation } from '../i18n';
 import { applicationVersion } from '../lib/server/build-info';
-import { githubRepositoryUrl, licenseUrl } from '../lib/source-links';
+import { githubRepositoryUrl, licenseUrl, releaseNotesUrl } from '../lib/source-links';
 
 interface Properties {
   buildCommit: string | undefined;
@@ -18,6 +18,7 @@ const githubCommitUrl: string | undefined =
     ? undefined
     : `${githubRepositoryUrl}/commit/${buildCommit}`;
 const githubLicenseUrl: string | undefined = licenseUrl(buildCommit);
+const githubReleaseNotesUrl: string | undefined = releaseNotesUrl(buildCommit);
 ---
 
 <footer class="build-footer">
@@ -37,14 +38,19 @@ const githubLicenseUrl: string | undefined = licenseUrl(buildCommit);
     <a href="/imprint">{text.buildFooter.imprint}</a>
     <span aria-hidden="true">·</span>
     {
-      githubCommitUrl === undefined ? (
+      githubCommitUrl === undefined || githubReleaseNotesUrl === undefined ? (
         <span>
           {text.buildFooter.version} {applicationVersion} (<code>{displayedCommit}</code>)
         </span>
       ) : (
-        <a href={githubCommitUrl} rel="noreferrer" target="_blank">
-          {text.buildFooter.version} {applicationVersion} (<code>{displayedCommit}</code>)
-        </a>
+        <span>
+          <a href={githubReleaseNotesUrl} rel="noreferrer" target="_blank">
+            {text.buildFooter.version} {applicationVersion}
+          </a>{' '}
+          <a href={githubCommitUrl} rel="noreferrer" target="_blank">
+            (<code>{displayedCommit}</code>)
+          </a>
+        </span>
       )
     }
   </div>
