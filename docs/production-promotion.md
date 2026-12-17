@@ -13,8 +13,10 @@ squash-merges it, verifies the resulting tree and parent, and tags the result.
 2. Create the production environment with the Release Maintainers team (and any
    intended administrators) as required reviewers, permit self-review if needed,
    restrict deployment to main only, and disable administrative bypass of the
-   environment approval if available. Add RELEASE_APP_ID as an environment variable
-   and RELEASE_APP_PRIVATE_KEY as an environment secret.
+   environment approval if available. Set `RELEASE_APP_CLIENT_ID` to the Client ID
+   shown in the GitHub App settings and `RELEASE_APP_ID` to the numeric App ID
+   used to verify the commit status source. Add the App's private key as the
+   `RELEASE_APP_PRIVATE_KEY` environment secret.
 3. Add the app to Protected Release Branches as a pull-request-only bypass actor.
 4. Create a separate active branch ruleset named **Production snapshot guard**,
    targeting only production, with an empty bypass list. Require the status check

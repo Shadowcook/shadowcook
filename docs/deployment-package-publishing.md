@@ -18,8 +18,10 @@ required reviewers available on all current plans for public repositories.
 Keep release credentials scoped to this environment. See
 [GitHub deployment environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
 
-Set the environment variable `RELEASE_APP_ID` and environment secret
-`RELEASE_APP_PRIVATE_KEY`. The existing release App can be reused if it is
+Set `RELEASE_APP_CLIENT_ID` to the Client ID shown in the GitHub App settings
+and `RELEASE_APP_ID` to the numeric App ID used for tag ruleset checks. Add the
+App's private key as the `RELEASE_APP_PRIVATE_KEY` environment secret. The
+existing release App can be reused if it is
 installed for this repository and can grant **Contents: read and write** for
 tags, releases and assets, and **Administration: read** for the immutable
 release settings check. The workflow requests these permissions for a
