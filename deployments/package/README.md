@@ -12,12 +12,14 @@ Create a server-copyable package from a repository checkout with:
 pnpm package:deployment
 ```
 
-The command writes `dist/shadowcook-deployment-<version>.tar.gz`. Its contents
-are the Dockerfile, Compose configurations, `.env.example`, `upgrade.sh`, `backup-database.sh`,
+The command writes `dist/shadowcook-deployment-<version>.tar.gz` using the
+independent deployment package version in `deployments/package/VERSION`. Its
+contents include the package's `VERSION` file, the Dockerfile, Compose configurations,
+`.env.example`, `upgrade.sh`, `backup-database.sh`,
 `restore-database.sh`, the standalone `clone-database.sh`,
 `database-tools.sh`,
 `.env.clone.example`, the Apache and Nginx reverse-proxy
-examples, and this guide.
+examples, the standalone `errors/50x.html` page, and this guide.
 Extract the archive on the server, then continue in its top-level directory.
 
 `apache.reverse-proxy-example.conf` proxies HTTPS traffic to the bundled web
