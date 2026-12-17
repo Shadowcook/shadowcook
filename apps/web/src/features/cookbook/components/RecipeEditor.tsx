@@ -9,6 +9,10 @@ import AdminIcon from '../../../components/AdminIcon';
 import MessageDialog from '../../../components/MessageDialog';
 import RecipeCategorySelector from './RecipeCategorySelector';
 import RecipeStepsEditor from './RecipeStepsEditor';
+import RecipeReferenceEditor, { type RecipeFormattingTarget } from './RecipeReferenceEditor';
+import RecipeMarkdownToolbar from './RecipeMarkdownToolbar';
+import type { MarkdownFormat } from '../model/recipe-markdown-format';
+import { useRecipeReferenceTitles } from './useRecipeReferenceTitles';
 import type { RecipeStepsEditorHandle } from './RecipeStepsEditor';
 import RecipeVariantsEditor from './RecipeVariantsEditor';
 import RecipeShareDialog from './RecipeShareDialog';
@@ -18,17 +22,23 @@ import RecipeDraftDiscardButton from './RecipeDraftDiscardButton';
 import RecipeEditorActionBar from './RecipeEditorActionBar';
 import RecipeEditorSaveButton from './RecipeEditorSaveButton';
 import RecipeSlugField from './RecipeSlugField';
+import RecipeNameAliasesField from './RecipeNameAliasesField';
+import { recipeNameAliasesForm, resolveRecipeNameAliases } from '../model/recipe-name-aliases';
+import type { RecipeNameAliasesForm, RecipeNameAliasesResult } from '../model/recipe-name-aliases';
 import RecipeMetadata from './RecipeMetadata';
 import { recipeCreationCategoryId } from '../model/recipe-creation';
 import { recipeRequestError } from '../model/recipe-request-error';
 import { useRecipeSlugAvailability } from '../model/use-recipe-slug-availability';
 import type { RecipeSlugStatus } from '../model/use-recipe-slug-availability';
 
+type RecipeEditorTab = 'recipe' | 'steps' | 'variants' | 'revisions';
+
 interface RecipeEditorProperties {
   locale: Locale;
   tenantSlug: string;
   recipePublicId: string | null;
   categories: Category[];
+  canManageCategories: boolean;
   initialCategoryId?: string | null;
   onChanged: () => Promise<unknown>;
   onCreated: (publicId: string) => void;
@@ -38,6 +48,7 @@ interface RecipeEditorProperties {
 interface RecipeForm {
   title: string;
   summary: string;
+  alternateNames: RecipeNameAliasesForm;
   slug: string;
   categoryPublicIds: string[];
   visibilityOverride: 'PRIVATE' | 'MEMBERS_ONLY' | 'PUBLIC' | null;
@@ -48,6 +59,7 @@ interface RecipeForm {
 interface RecipeDraftForm {
   title: string;
   summary: string;
+  nameAliases: string[];
   categoryPublicIds: string[];
 }
 
@@ -60,6 +72,7 @@ interface RecipeMetadataForm {
 const emptyForm: RecipeForm = {
   title: '',
   summary: '',
+  alternateNames: recipeNameAliasesForm(),
   slug: '',
   categoryPublicIds: [],
   visibilityOverride: null,
@@ -69,7 +82,9 @@ const emptyForm: RecipeForm = {
 
 export default function RecipeEditor(properties: RecipeEditorProperties): JSX.Element {
   const text: Translation = translations[properties.locale];
-  const [categories, setCategories] = useState<Category[]>(properties.categories);
+  const [editorCategories, setEditorCategories] = useState<Category[] | null>(null);
+  const categories: Category[] = editorCategories ?? properties.categories;
+  const hasNoCategories: boolean = editorCategories?.length === 0;
   const [form, setForm] = useState<RecipeForm>((): RecipeForm => {
     const categoryId: string | null =
       properties.recipePublicId === null
@@ -89,10 +104,14 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
   const stepsEditor: RefObject<RecipeStepsEditorHandle | null> =
     useRef<RecipeStepsEditorHandle | null>(null);
   const [stepsActionsContainer, setStepsActionsContainer] = useState<HTMLDivElement | null>(null);
+  const summaryReferenceTitles: ReturnType<typeof useRecipeReferenceTitles> =
+    useRecipeReferenceTitles(properties.tenantSlug, [form.summary]);
   const draftFormId: string = useId();
+  const publishHintId: string = useId();
   const [isSavingImage, setIsSavingImage] = useState<boolean>(false);
   const isBusy: boolean = isSaving || isSavingSteps || isSavingImage;
-  const [tab, setTab] = useState<'recipe' | 'steps' | 'variants' | 'revisions'>('recipe');
+  const [tab, setTab] = useState<RecipeEditorTab>('recipe');
+  const [formattingTarget, setFormattingTarget] = useState<RecipeFormattingTarget | null>(null);
   const [variantsVersion, setVariantsVersion] = useState<number>(0);
   const [shareLinks, setShareLinks] = useState<RecipeShareLink[]>([]);
   const [isShareDialogOpen, setIsShareDialogOpen] = useState<boolean>(false);
@@ -107,13 +126,38 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
   const slugBlocksSave: boolean =
     slugStatus === 'conflict' || slugStatus === 'invalid' || slugStatus === 'checking';
   const recipeCollection: string = `/cookbook/tenants/${encodeURIComponent(properties.tenantSlug)}/recipes`;
-  const needsDraftSave: boolean = recipe === null || draftFormChanged(form, recipe);
-  const canPublish: boolean =
-    !isBusy &&
-    form.categoryPublicIds.length > 0 &&
-    (recipe === null
-      ? properties.recipePublicId === null && !slugBlocksSave
-      : recipe.isDraft || needsDraftSave || hasPendingSteps);
+  const alternateNames: RecipeNameAliasesResult = resolveRecipeNameAliases(form.alternateNames);
+  const needsDraftSave: boolean =
+    recipe === null || draftFormChanged(form, recipe, alternateNames.names);
+  const showsPublishAction: boolean = recipe !== null || properties.recipePublicId === null;
+  const hasSelectedCategory: boolean =
+    editorCategories === null
+      ? form.categoryPublicIds.length > 0
+      : editorCategories.some((category: Category): boolean =>
+          form.categoryPublicIds.includes(category.public_id),
+        );
+  const publishHint: string = getPublishHint();
+  const canPublish: boolean = showsPublishAction && publishHint.length === 0;
+
+  function changeTab(nextTab: RecipeEditorTab): void {
+    if (nextTab === tab) return;
+    setFormattingTarget(null);
+    setTab(nextTab);
+  }
+
+  function getPublishHint(): string {
+    if (!showsPublishAction) return '';
+    if (isBusy) return text.recipeEditor.publishBusy;
+    if (!hasSelectedCategory) return text.recipeEditor.publishCategoryNotSelected;
+    if (recipe === null) {
+      if (slugStatus === 'conflict') return text.recipeEditor.publishSlugConflict;
+      if (slugStatus === 'invalid') return text.recipeEditor.publishSlugInvalid;
+      if (slugStatus === 'checking') return text.recipeEditor.publishSlugChecking;
+    } else if (!recipe.isDraft && !needsDraftSave && !hasPendingSteps) {
+      return text.recipeEditor.publishNoChanges;
+    }
+    return '';
+  }
 
   function showError(error: unknown): void {
     setErrorMessage(recipeRequestError(error, text));
@@ -133,7 +177,7 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
       { signal: controller.signal },
     )
       .then((catalogue: { categories: Category[] }): void => {
-        if (!controller.signal.aborted) setCategories(catalogue.categories);
+        if (!controller.signal.aborted) setEditorCategories(catalogue.categories);
       })
       .catch((error: unknown): void => {
         if (!controller.signal.aborted) showError(error);
@@ -186,10 +230,15 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
         : [...current.categoryPublicIds, categoryId],
     }));
   }
-  function persistRecipeDraft(): Promise<EditableRecipe> {
-    if (recipe === null) return request<EditableRecipe>(recipeCollection, jsonRequest(form));
+  function persistRecipeDraft(nameAliases: string[]): Promise<EditableRecipe> {
+    const draft: RecipeDraftForm = recipeDraftForm(form, nameAliases);
+    if (recipe === null)
+      return request<EditableRecipe>(
+        recipeCollection,
+        jsonRequest({ ...draft, ...recipeMetadataForm(form) }),
+      );
     return request<EditableRecipe>(`${recipeCollection}/${recipe.publicId}/draft`, {
-      ...jsonRequest(recipeDraftForm(form)),
+      ...jsonRequest(draft),
       method: 'PATCH',
     });
   }
@@ -206,13 +255,18 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
       );
       return;
     }
+    if (alternateNames.issue !== null) {
+      changeTab('recipe');
+      setErrorMessage(text.recipeEditor[alternateNames.issue]);
+      return;
+    }
     setMessage('');
     setIsSaving(true);
     let current: EditableRecipe | null = recipe;
     let changed: boolean = false;
     try {
       if (current === null || needsDraftSave || !shouldPublish) {
-        current = await persistRecipeDraft();
+        current = await persistRecipeDraft(alternateNames.names);
         changed = true;
         if (recipe !== null) setRecipe(current);
       }
@@ -270,7 +324,10 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
         },
       );
       setRecipe(saved);
-      setForm(formFromRecipe(saved));
+      setForm((current: RecipeForm): RecipeForm => ({
+        ...current,
+        ...recipeMetadataForm(saved),
+      }));
       setMessage(text.recipeEditor.metadataSaved);
       await properties.onChanged();
     } catch (error: unknown) {
@@ -363,21 +420,21 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
           <button
             type="button"
             className={tab === 'recipe' ? '' : 'button--secondary'}
-            onClick={(): void => setTab('recipe')}
+            onClick={(): void => changeTab('recipe')}
           >
             {text.recipeEditor.recipe}
           </button>
           <button
             type="button"
             className={tab === 'steps' ? '' : 'button--secondary'}
-            onClick={(): void => setTab('steps')}
+            onClick={(): void => changeTab('steps')}
           >
             {text.recipeEditor.steps}
           </button>
           <button
             type="button"
             className={tab === 'variants' ? '' : 'button--secondary'}
-            onClick={(): void => setTab('variants')}
+            onClick={(): void => changeTab('variants')}
           >
             {text.recipeEditor.variants}
           </button>
@@ -385,14 +442,23 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
             <button
               type="button"
               className={tab === 'revisions' ? '' : 'button--secondary'}
-              onClick={(): void => setTab('revisions')}
+              onClick={(): void => changeTab('revisions')}
             >
               {text.recipeEditor.revisions}
             </button>
           ) : null}
         </nav>
       )}
-      <RecipeEditorActionBar>
+      <RecipeEditorActionBar
+        label={text.recipeEditor.actionBarLabel}
+        status={
+          showsPublishAction ? (
+            <p id={publishHintId} className="recipe-editor-action-bar__status hint" role="status">
+              {publishHint}
+            </p>
+          ) : null
+        }
+      >
         <div className="recipe-editor-action-bar__primary">
           {tab === 'recipe' ? (
             <RecipeEditorSaveButton
@@ -402,10 +468,11 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
             />
           ) : null}
           <div ref={setStepsActionsContainer} hidden={tab !== 'steps'} />
-          {recipe !== null || properties.recipePublicId === null ? (
+          {showsPublishAction ? (
             <button
               type="button"
               disabled={!canPublish}
+              aria-describedby={canPublish ? undefined : publishHintId}
               aria-busy={isSaving}
               onClick={(): void => void saveRecipeDraft(true)}
             >
@@ -418,6 +485,13 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
             </button>
           ) : null}
         </div>
+        {tab === 'recipe' || tab === 'steps' ? (
+          <RecipeMarkdownToolbar
+            text={text.markdownFormat}
+            disabled={isBusy || formattingTarget === null}
+            onFormat={(format: MarkdownFormat): void => formattingTarget?.current?.format(format)}
+          />
+        ) : null}
         {recipe === null ? null : (
           <div className="recipe-editor-action-bar__secondary">
             {recipe.hasPublishedRevision ? (
@@ -461,8 +535,15 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
           </div>
         )}
       </RecipeEditorActionBar>
-      {form.categoryPublicIds.length === 0 ? (
-        <p className="hint">{text.recipeEditor.publishNeedsCategory}</p>
+      {hasNoCategories ? (
+        <div className="recipe-editor__category-warning" role="status">
+          <h2>{text.recipeEditor.noCategoriesTitle}</h2>
+          <p>
+            {properties.canManageCategories
+              ? text.recipeEditor.noCategoriesManage
+              : text.recipeEditor.noCategoriesAsk}
+          </p>
+        </div>
       ) : null}
       {tab === 'recipe' && recipe !== null ? (
         <RecipeImageEditor
@@ -497,25 +578,39 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
             {text.recipeEditor.recipeTitle}
             <input value={form.title} onChange={changeTitle} maxLength={240} required autoFocus />
           </label>
-          <label>
-            {text.recipeEditor.summary}
-            <textarea
+          <div className="recipe-editor__summary">
+            <span>{text.recipeEditor.summary}</span>
+            <RecipeReferenceEditor
+              setFormattingTarget={setFormattingTarget}
+              tenantSlug={properties.tenantSlug}
+              text={text}
+              label={text.recipeEditor.summary}
               value={form.summary}
-              onChange={(event: ChangeEvent<HTMLTextAreaElement>): void =>
-                setForm({ ...form, summary: event.currentTarget.value })
+              titles={summaryReferenceTitles}
+              onChange={(summary: string): void =>
+                setForm((current: RecipeForm): RecipeForm => ({ ...current, summary }))
               }
               maxLength={2000}
             />
-          </label>
-          <fieldset>
-            <legend>{text.recipeEditor.categories}</legend>
-            <RecipeCategorySelector
-              categories={categories}
-              selectedCategoryIds={form.categoryPublicIds}
-              text={text}
-              onToggleCategory={toggleCategory}
-            />
-          </fieldset>
+          </div>
+          <RecipeNameAliasesField
+            text={text}
+            value={form.alternateNames}
+            onChange={(alternateNames: RecipeNameAliasesForm): void =>
+              setForm((current: RecipeForm): RecipeForm => ({ ...current, alternateNames }))
+            }
+          />
+          {hasNoCategories ? null : (
+            <fieldset>
+              <legend>{text.recipeEditor.categories}</legend>
+              <RecipeCategorySelector
+                categories={categories}
+                selectedCategoryIds={form.categoryPublicIds}
+                text={text}
+                onToggleCategory={toggleCategory}
+              />
+            </fieldset>
+          )}
           {recipe === null ? null : (
             <RecipeMetadata
               recipe={{ createdAt: recipe.createdAt, updatedAt: recipe.updatedAt }}
@@ -608,6 +703,7 @@ export default function RecipeEditor(properties: RecipeEditorProperties): JSX.El
             onDraftChanged={markDraftChanged}
             variantsVersion={variantsVersion}
             actionsContainer={stepsActionsContainer}
+            setFormattingTarget={setFormattingTarget}
             isBusy={isSaving}
             onBusyChanged={setIsSavingSteps}
             onPendingChanges={setHasPendingSteps}
@@ -663,6 +759,7 @@ function formFromRecipe(recipe: EditableRecipe): RecipeForm {
   return {
     title: recipe.title,
     summary: recipe.summary ?? '',
+    alternateNames: recipeNameAliasesForm(recipe.nameAliases),
     slug: recipe.slug,
     categoryPublicIds: recipe.categoryPublicIds,
     visibilityOverride: recipe.visibilityOverride,
@@ -671,16 +768,23 @@ function formFromRecipe(recipe: EditableRecipe): RecipeForm {
   };
 }
 
-function recipeDraftForm(form: RecipeForm): RecipeDraftForm {
+function recipeDraftForm(form: RecipeForm, nameAliases: string[]): RecipeDraftForm {
   return {
     title: form.title,
     summary: form.summary,
+    nameAliases,
     categoryPublicIds: form.categoryPublicIds,
   };
 }
 
-function draftFormChanged(form: RecipeForm, recipe: EditableRecipe): boolean {
+function draftFormChanged(
+  form: RecipeForm,
+  recipe: EditableRecipe,
+  aliases: string[] | null,
+): boolean {
   return (
+    aliases === null ||
+    aliases.join('\n') !== recipe.nameAliases.join('\n') ||
     form.title.trim() !== recipe.title ||
     form.summary.trim() !== (recipe.summary ?? '') ||
     form.categoryPublicIds.length !== recipe.categoryPublicIds.length ||
@@ -688,7 +792,7 @@ function draftFormChanged(form: RecipeForm, recipe: EditableRecipe): boolean {
   );
 }
 
-function recipeMetadataForm(form: RecipeForm): RecipeMetadataForm {
+function recipeMetadataForm(form: RecipeMetadataForm): RecipeMetadataForm {
   return {
     slug: form.slug,
     visibilityOverride: form.visibilityOverride,

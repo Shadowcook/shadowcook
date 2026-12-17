@@ -46,6 +46,7 @@ interface RevisionVariant extends Pick<RecipeFacts, 'metadata' | 'diet'> {
 }
 interface RevisionSnapshot extends Revision, RecipeFacts {
   summary: string | null;
+  nameAliases: string[];
   categories: RevisionCategory[];
   steps: RevisionStep[];
   variants: RevisionVariant[];
@@ -148,6 +149,16 @@ function Snapshot(properties: { snapshot: RevisionSnapshot; text: Translation })
         )}
       </p>
       <h3>{snapshot.title}</h3>
+      {snapshot.nameAliases.length === 0 ? null : (
+        <>
+          <h4>{properties.text.recipeEditor.nameAliases}</h4>
+          <ul>
+            {snapshot.nameAliases.map((alias: string): JSX.Element => (
+              <li key={alias}>{alias}</li>
+            ))}
+          </ul>
+        </>
+      )}
       {snapshot.summary === null || snapshot.summary.length === 0 ? null : (
         <p>{snapshot.summary}</p>
       )}
@@ -219,6 +230,8 @@ function changesFor(
   const changes: string[] = [];
   if (current.title !== previous.title) changes.push(text.recipeEditor.titleChanged);
   if (current.summary !== previous.summary) changes.push(text.recipeEditor.summaryChanged);
+  if (current.nameAliases.join('\n') !== previous.nameAliases.join('\n'))
+    changes.push(text.recipeEditor.nameAliasesChanged);
   if (
     JSON.stringify(current.metadata) !== JSON.stringify(previous.metadata) ||
     current.diet !== previous.diet

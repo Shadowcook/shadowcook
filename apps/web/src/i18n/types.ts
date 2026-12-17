@@ -1,3 +1,4 @@
+import type { StickyNoteTranslation } from '../features/cookbook/sticky-notes/translations.ts';
 import type { WorkflowTranslation } from '../features/admin/reports/translations.ts';
 import type { SafetyTranslation } from '../features/admin/safety/translations';
 import type { ModerationTranslation } from '../features/admin/moderation/translations';
@@ -10,6 +11,17 @@ import type { RecipeImportTranslation } from '../features/cookbook/import/transl
 export type Locale = 'de' | 'en';
 
 export interface Translation {
+  stickyNote: StickyNoteTranslation;
+  markdownFormat: {
+    label: string;
+    bold: string;
+    italic: string;
+    underline: string;
+    subscript: string;
+    superscript: string;
+    heading2: string;
+    heading3: string;
+  };
   workflow: WorkflowTranslation;
   safety: SafetyTranslation;
   moderation: ModerationTranslation;
@@ -586,6 +598,20 @@ export interface Translation {
     noDrafts: string;
     back: string;
     backToRecipe: string;
+    nameAliases: string;
+    nameAliasesChanged: string;
+    nameAliasesHint: string;
+    nameAliasCount: string;
+    nameAliasNew: string;
+    nameAliasEditInput: string;
+    nameAliasAdd: string;
+    nameAliasApply: string;
+    nameAliasEdit: string;
+    nameAliasRemove: string;
+    nameAliasRequired: string;
+    nameAliasDuplicate: string;
+    nameAliasInvalid: string;
+    nameAliasLimitReached: string;
     recipeTitle: string;
     summary: string;
     slug: string;
@@ -618,6 +644,7 @@ export interface Translation {
     discoverable: string;
     unlisted: string;
     inheritDiscoverability: string;
+    actionBarLabel: string;
     saveDraft: string;
     discardDraft: string;
     discardingDraft: string;
@@ -629,6 +656,15 @@ export interface Translation {
     publish: string;
     publishing: string;
     publishNeedsCategory: string;
+    publishCategoryNotSelected: string;
+    publishNoChanges: string;
+    publishBusy: string;
+    publishSlugConflict: string;
+    publishSlugInvalid: string;
+    publishSlugChecking: string;
+    noCategoriesTitle: string;
+    noCategoriesManage: string;
+    noCategoriesAsk: string;
     saved: string;
     metadataSaved: string;
     published: string;
@@ -705,14 +741,19 @@ export interface Translation {
     resetVariantAdjustment: string;
     addStep: string;
     insertStepAfter: string;
+    moveStep: string;
+    moveIngredient: string;
+    movePosition: string;
+    moveIngredientPosition: string;
+    moveDestinationPrompt: string;
+    moveDestination: string;
+    moveDestinationPlaceholder: string;
+    confirmMove: string;
+    ingredientStepNeedsInstruction: string;
     deleteStep: string;
     stepInstruction: string;
-    moveStepUp: string;
-    moveStepDown: string;
     addIngredient: string;
     deleteIngredient: string;
-    moveIngredientUp: string;
-    moveIngredientDown: string;
     selectIngredient: string;
     amount: string;
     noUnit: string;
@@ -727,6 +768,7 @@ export interface Translation {
     searchRecipes: string;
     noRecipesFound: string;
     recipeLinkPicker: string;
+    unavailableRecipeLink: string;
     createIngredient: string;
     createIngredientDescription: string;
     ingredientAliases: string;
@@ -903,6 +945,13 @@ export interface Translation {
     expandCategory: string;
     recipes: string;
     filterRecipes: string;
+    filterCategoryRecipes: string;
+    searchScope: string;
+    allCookbooks: string;
+    submitSearch: string;
+    clearSearch: string;
+    noSearchResults: string;
+    enterRecipeSearch: string;
     searchResults: string;
     noRecipes: string;
     previousPage: string;

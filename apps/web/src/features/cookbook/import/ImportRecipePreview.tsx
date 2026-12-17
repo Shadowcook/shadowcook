@@ -1,3 +1,4 @@
+import RecipeMarkdown from '../components/RecipeMarkdown';
 import { formatIngredientAmount } from '../model/ingredient-amount';
 import type { JSX } from 'react';
 import type { Translation } from '../../../i18n';
@@ -7,7 +8,14 @@ import {
   recipeMetadataRows,
   type RecipeMetadataRow,
 } from '../model/recipe-metadata';
-import type { ImportDocument, ImportEntity, ImportEntry, ImportStep, ImportVariant } from './types';
+import type {
+  ImportDocument,
+  ImportEntity,
+  ImportEntry,
+  ImportStep,
+  ImportStepReference,
+  ImportVariant,
+} from './types';
 
 export default function ImportRecipePreview({
   document,
@@ -45,7 +53,7 @@ export default function ImportRecipePreview({
   return (
     <article className="recipe-import__preview">
       <h3>{document.recipe.title}</h3>
-      {document.recipe.summary ? <p>{document.recipe.summary}</p> : null}
+      {document.recipe.summary ? <RecipeMarkdown source={document.recipe.summary} /> : null}
       <p>
         {text.recipeImport.wizard.overviewSummary
           .replace('{steps}', String(document.recipe.steps.length))
@@ -57,7 +65,7 @@ export default function ImportRecipePreview({
         {document.recipe.variants.map((variant: ImportVariant): string => variant.name).join(', ')}
       </p>
       <ol className="recipe-import__steps">
-        {document.recipe.steps.map((step: ImportStep): JSX.Element => (
+        {document.recipe.steps.map((step: ImportStep | ImportStepReference): JSX.Element => (
           <li key={step.key}>
             {document.recipe.variants.length > 1 ? (
               <p className="hint">
@@ -70,21 +78,27 @@ export default function ImportRecipePreview({
                   .join(', ')}
               </p>
             ) : null}
-            <p className="recipe-import__instruction">{step.instruction}</p>
-            {step.entries.length === 0 ? null : (
-              <ul>
-                {step.entries.map((entry: ImportEntry): JSX.Element => (
-                  <li key={entry.key}>
-                    {entry.kind === 'special' ? (
-                      <SpecialIngredientIcon kind={entry.specialKind!} />
-                    ) : (
-                      <strong>{entryName(entry)}</strong>
-                    )}
-                    {entry.isOptional ? <span> ({text.dashboard.optional})</span> : null}
-                    {entry.note ? <span> {entry.note}</span> : null}
-                  </li>
-                ))}
-              </ul>
+            {'targetStep' in step ? (
+              <p>{text.recipeImport.destination.referencedStep.replace('{key}', step.key)}</p>
+            ) : (
+              <>
+                <RecipeMarkdown source={step.instruction} />
+                {step.entries.length === 0 ? null : (
+                  <ul>
+                    {step.entries.map((entry: ImportEntry): JSX.Element => (
+                      <li key={entry.key}>
+                        {entry.kind === 'special' ? (
+                          <SpecialIngredientIcon kind={entry.specialKind!} />
+                        ) : (
+                          <strong>{entryName(entry)}</strong>
+                        )}
+                        {entry.isOptional ? <span> ({text.dashboard.optional})</span> : null}
+                        {entry.note ? <span> {entry.note}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
           </li>
         ))}

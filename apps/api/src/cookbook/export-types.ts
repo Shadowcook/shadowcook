@@ -75,6 +75,7 @@ export interface ExportRevision {
   status: string;
   title: string;
   summary: string | null;
+  name_aliases: string[];
   version: number;
   author_display_name: string | null;
   contributor_display_names: string[];

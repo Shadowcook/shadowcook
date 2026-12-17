@@ -1,3 +1,4 @@
+import { publishedRecipeVisibilitySql } from './recipe-read-access.js';
 import { recipeImageSql } from './recipe-image-routes.js';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -297,7 +298,7 @@ export function registerCookbookRoutes(api: FastifyInstance, pool: Pool): void {
       LEFT JOIN recipe_revision_category ON recipe_revision_category.recipe_revision_id = recipe_revision.id
       LEFT JOIN category ON category.id = recipe_revision_category.category_id
       WHERE tenant.slug = $2
-        AND recipe_search_match_rank(recipe_revision.title, recipe_revision.summary, $3) < 5
+        AND recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, recipe_revision.summary, $3) < 5
         AND ($4::text[] IS NULL OR ${variantDietFilterSql('recipe_revision', '$4::text[]')})
         AND (COALESCE(recipe.discoverability_override, tenant.default_recipe_discoverability) = 'DISCOVERABLE'
           OR EXISTS (
@@ -318,7 +319,7 @@ export function registerCookbookRoutes(api: FastifyInstance, pool: Pool): void {
           )))
       GROUP BY recipe.created_at, recipe.updated_at, recipe.visibility_override, recipe.discoverability_override, recipe.is_featured, recipe.published_revision_id, recipe.draft_revision_id, recipe.tenant_id, recipe.id, recipe.public_id, recipe.slug, recipe_revision.id, recipe_revision.title, recipe_revision.summary
       ORDER BY
-        recipe_search_match_rank(recipe_revision.title, recipe_revision.summary, $3),
+        recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, recipe_revision.summary, $3),
         recipe_revision.title ASC
     `,
       [principalId, tenantSlug, recipeFilter, diets],
@@ -339,7 +340,7 @@ export function registerCookbookRoutes(api: FastifyInstance, pool: Pool): void {
        LEFT JOIN tenant_membership ON tenant_membership.tenant_id = recipe.tenant_id
          AND tenant_membership.principal_id = $1
        WHERE tenant.slug = $2
-         AND recipe_search_match_rank(recipe_revision.title, recipe_revision.summary, $3) < 5
+         AND recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, recipe_revision.summary, $3) < 5
          AND ($4::text[] IS NULL OR ${variantDietFilterSql('recipe_revision', '$4::text[]')})
          AND recipe.is_featured
          AND recipe.published_revision_id IS NOT NULL
@@ -373,7 +374,7 @@ export function registerCookbookRoutes(api: FastifyInstance, pool: Pool): void {
        LEFT JOIN recipe_revision_category ON recipe_revision_category.recipe_revision_id = recipe_revision.id
        LEFT JOIN category ON category.id = recipe_revision_category.category_id
        WHERE tenant.slug = $2
-         AND recipe_search_match_rank(recipe_revision.title, recipe_revision.summary, $4) < 5
+         AND recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, recipe_revision.summary, $4) < 5
          AND ($7::text[] IS NULL OR ${variantDietFilterSql('recipe_revision', '$7::text[]')})
          AND recipe.is_featured
          AND COALESCE(recipe.discoverability_override, tenant.default_recipe_discoverability) = 'DISCOVERABLE'
@@ -389,7 +390,7 @@ export function registerCookbookRoutes(api: FastifyInstance, pool: Pool): void {
            )))
        GROUP BY recipe.created_at, recipe.updated_at, recipe.visibility_override, recipe.discoverability_override, recipe.is_featured, recipe.published_revision_id, recipe.draft_revision_id, recipe.tenant_id, recipe.id, recipe.public_id, recipe.slug, recipe_revision.id, recipe_revision.title, recipe_revision.summary
        ORDER BY
-        recipe_search_match_rank(recipe_revision.title, recipe_revision.summary, $4),
+        recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, recipe_revision.summary, $4),
          md5(recipe.public_id::text || $3),
          recipe.public_id
        LIMIT $5 OFFSET $6`,
@@ -545,18 +546,9 @@ export function registerCookbookRoutes(api: FastifyInstance, pool: Pool): void {
         ) AS can_share
       FROM ordinary_recipe AS recipe
       INNER JOIN tenant ON tenant.id = recipe.tenant_id AND recipe.deleted_at IS NULL
-      LEFT JOIN tenant_membership ON tenant_membership.tenant_id = recipe.tenant_id AND tenant_membership.principal_id = $1
       INNER JOIN recipe_revision ON recipe_revision.id = recipe.published_revision_id
       WHERE recipe.public_id = $2 AND tenant.disabled_at IS NULL AND NOT tenant.name_reset_required
-        AND (COALESCE(recipe.visibility_override, tenant.default_recipe_visibility) = 'PUBLIC'
-          OR (COALESCE(recipe.visibility_override, tenant.default_recipe_visibility) = 'MEMBERS_ONLY' AND tenant_membership.principal_id IS NOT NULL)
-          OR (COALESCE(recipe.visibility_override, tenant.default_recipe_visibility) = 'PRIVATE' AND EXISTS (
-            SELECT 1 FROM tenant_membership_role
-            INNER JOIN tenant_role_permission ON tenant_role_permission.tenant_role_id = tenant_membership_role.tenant_role_id
-            WHERE tenant_membership_role.tenant_id = recipe.tenant_id
-              AND tenant_membership_role.principal_id = $1
-              AND tenant_role_permission.permission_code = 'recipe:visibility-update'
-          )))
+        AND ${publishedRecipeVisibilitySql}
     `,
         [principalId, request.params.publicId],
       );
@@ -634,7 +626,10 @@ export function registerCookbookRoutes(api: FastifyInstance, pool: Pool): void {
         pool,
         recipe.tenant_id,
         principalId,
-        detailSteps.map((step: RecipeStepRow): string => step.instruction),
+        [
+          recipe.summary ?? '',
+          ...detailSteps.map((step: RecipeStepRow): string => step.instruction),
+        ],
       );
       return reply.send({
         image_url: recipe.image_url,

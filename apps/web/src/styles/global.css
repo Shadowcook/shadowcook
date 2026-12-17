@@ -195,6 +195,9 @@ select {
   background: #fffaf0ed;
   backdrop-filter: blur(0.5rem);
 }
+.head-bar--with-search {
+  gap: 0.65rem;
+}
 .head-bar__home {
   display: inline-flex;
   align-items: center;
@@ -802,6 +805,16 @@ code {
   font:
     0.82rem Arial,
     sans-serif;
+}
+@media (max-width: 900px) {
+  .head-bar--with-search {
+    flex-wrap: wrap;
+  }
+  .head-bar--with-search .head-bar__search {
+    order: 1;
+    flex-basis: 100%;
+    max-width: none;
+  }
 }
 @media (max-width: 700px) {
   body.category-drawer-open {

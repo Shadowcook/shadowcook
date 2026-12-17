@@ -1,3 +1,4 @@
+import { recipeMarkdownText } from '../model/recipe-markdown';
 import { useEffect, useState } from 'react';
 import type { ChangeEvent, JSX, MouseEvent } from 'react';
 import type { Translation } from '../../../i18n';
@@ -12,6 +13,9 @@ import RecipePagination from './RecipePagination';
 import ReportButton from '../../reports/ReportButton';
 import ContentActions from '../../../components/ContentActions';
 import CopyLinkAction from '../../../components/CopyLinkAction';
+import { useCategoryRecipeSearch } from '../browser/use-category-recipe-search';
+import type { CategoryRecipeSearch } from '../browser/use-category-recipe-search';
+import { cookbookSearchMaxLength } from '../model/cookbook-search';
 import { cookbookPath } from '../model/routing';
 import { cookbookManagementPath } from '../model/management-access';
 import { recipeCreationPath } from '../model/recipe-creation';
@@ -35,7 +39,6 @@ interface CookbookDashboardProperties {
   recipeFilter: string;
   dietFilter: RecipeDiet | '';
   onDietFilterChange: (diet: RecipeDiet | '') => void;
-  onRecipeFilterChange: (filter: string) => void;
   onCategoryNavigate: (event: MouseEvent<HTMLAnchorElement>, targetPath: string) => void;
   tenantSlug: string;
 }
@@ -58,36 +61,50 @@ export default function CookbookDashboard(properties: CookbookDashboardPropertie
     recipeFilter,
     dietFilter,
     onDietFilterChange,
-    onRecipeFilterChange,
     onCategoryNavigate,
     tenantSlug,
   } = properties;
   const [categoryPage, setCategoryPage] = useState<number>(1);
+  const [categoryQuery, setCategoryQuery] = useState<string>('');
   const categoryNames: Map<string, string> = new Map(
     cookbook.categories.map((category: Category): [string, string] => [
       category.public_id,
       category.name,
     ]),
   );
-  const isGlobalSearch: boolean =
-    selectedCategoryId === null && (recipeFilter.trim().length > 0 || dietFilter !== '');
+  const isCookbookSearch: boolean = recipeFilter.length > 0;
+  const isFeatured: boolean = selectedCategoryId === null && !isCookbookSearch && dietFilter === '';
+  const categorySearchId: string | null =
+    isCookbookSearch || selectedRecipe !== null ? null : selectedCategoryId;
+  useEffect((): void => {
+    setCategoryQuery('');
+  }, [categorySearchId]);
+  const categorySearch: CategoryRecipeSearch = useCategoryRecipeSearch(
+    tenantSlug,
+    categorySearchId,
+    categoryQuery,
+    dietFilter,
+  );
   const recipes: Recipe[] =
-    selectedCategoryId === null
-      ? isGlobalSearch
-        ? cookbook.recipes
-        : cookbook.frontpage.recipes
-      : cookbook.recipes.filter((recipe: Recipe): boolean =>
-          recipe.category_public_ids.includes(selectedCategoryId),
-        );
+    categorySearch.status === 'ready'
+      ? categorySearch.recipes
+      : isFeatured
+        ? cookbook.frontpage.recipes
+        : categorySearchId === null
+          ? cookbook.recipes
+          : cookbook.recipes.filter((recipe: Recipe): boolean =>
+              recipe.category_public_ids.includes(categorySearchId),
+            );
+  const showRecipes: boolean =
+    categorySearch.status === 'idle' || categorySearch.status === 'ready';
   const categoryPageSize: number = 100;
   const categoryTotalPages: number = Math.ceil(recipes.length / categoryPageSize);
-  const visibleRecipes: Recipe[] =
-    selectedCategoryId === null && !isGlobalSearch
-      ? recipes
-      : recipes.slice((categoryPage - 1) * categoryPageSize, categoryPage * categoryPageSize);
+  const visibleRecipes: Recipe[] = isFeatured
+    ? recipes
+    : recipes.slice((categoryPage - 1) * categoryPageSize, categoryPage * categoryPageSize);
   useEffect((): void => {
     setCategoryPage(1);
-  }, [selectedCategoryId, recipeFilter, dietFilter]);
+  }, [selectedCategoryId, recipeFilter, dietFilter, categoryQuery]);
   const cookbookName: string = cookbook.tenant?.display_name ?? text.dashboard.cookbook;
   const frontpageHeading: string = cookbook.tenant?.frontpage_heading ?? text.dashboard.greeting;
   const managementHref: string | null = cookbookManagementPath(cookbook, tenantSlug);
@@ -173,22 +190,26 @@ export default function CookbookDashboard(properties: CookbookDashboardPropertie
           <section className="recipes-panel">
             <div className="recipes-panel__heading">
               <p className="eyebrow">
-                {isGlobalSearch ? text.dashboard.searchResults : text.dashboard.recipes}
+                {isCookbookSearch || (selectedCategoryId === null && dietFilter !== '')
+                  ? text.dashboard.searchResults
+                  : text.dashboard.recipes}
               </p>
               {cookbook.canCreateRecipes ? (
                 <a
                   className="button-link recipes-panel__create"
-                  href={recipeCreationPath(tenantSlug, cookbook.categories, selectedCategoryId)}
+                  href={recipeCreationPath(
+                    tenantSlug,
+                    cookbook.categories,
+                    isCookbookSearch ? null : selectedCategoryId,
+                  )}
                 >
                   {text.recipeEditor.create}
                 </a>
               ) : null}
               <div className="recipes-panel__actions">
-                <strong>
-                  {selectedCategoryId === null && !isGlobalSearch
-                    ? cookbook.frontpage.totalRecipes
-                    : recipes.length}
-                </strong>
+                {showRecipes ? (
+                  <strong>{isFeatured ? cookbook.frontpage.totalRecipes : recipes.length}</strong>
+                ) : null}
                 {cookbook.canCreateAiContexts ? (
                   <button
                     type="button"
@@ -216,16 +237,19 @@ export default function CookbookDashboard(properties: CookbookDashboardPropertie
                 {text.loading}
               </p>
             ) : null}
-            <label className="recipe-filter">
-              <span>{text.dashboard.filterRecipes}</span>
-              <input
-                type="search"
-                value={recipeFilter}
-                onChange={(event: ChangeEvent<HTMLInputElement>): void =>
-                  onRecipeFilterChange(event.target.value)
-                }
-              />
-            </label>
+            {categorySearchId === null ? null : (
+              <label className="recipe-filter">
+                <span>{text.dashboard.filterCategoryRecipes}</span>
+                <input
+                  type="search"
+                  value={categoryQuery}
+                  maxLength={cookbookSearchMaxLength}
+                  onChange={(event: ChangeEvent<HTMLInputElement>): void =>
+                    setCategoryQuery(event.currentTarget.value)
+                  }
+                />
+              </label>
+            )}
             <label className="recipe-filter">
               <span>{text.recipeMetadata.diet}</span>
               <select
@@ -244,9 +268,24 @@ export default function CookbookDashboard(properties: CookbookDashboardPropertie
                 )}
               </select>
             </label>
-            {visibleRecipes.length === 0 ? (
-              <p className="empty-state">{text.dashboard.noRecipes}</p>
-            ) : (
+            {categorySearch.status === 'loading' ? (
+              <p className="empty-state" role="status">
+                {text.loading}
+              </p>
+            ) : null}
+            {categorySearch.status === 'error' ? (
+              <p className="message" role="alert">
+                {text.errors.requestFailed}
+              </p>
+            ) : null}
+            {showRecipes && visibleRecipes.length === 0 ? (
+              <p className="empty-state">
+                {isCookbookSearch || categorySearch.status === 'ready'
+                  ? text.dashboard.noSearchResults
+                  : text.dashboard.noRecipes}
+              </p>
+            ) : null}
+            {showRecipes && visibleRecipes.length > 0 ? (
               <div className="recipe-grid">
                 {visibleRecipes.map((recipe: Recipe): JSX.Element => (
                   <article className="recipe-card" key={recipe.public_id}>
@@ -255,7 +294,7 @@ export default function CookbookDashboard(properties: CookbookDashboardPropertie
                       href={cookbookPath(
                         tenantSlug,
                         cookbook.categories,
-                        selectedCategoryId,
+                        isCookbookSearch ? null : selectedCategoryId,
                         recipe,
                       )}
                     >
@@ -278,7 +317,7 @@ export default function CookbookDashboard(properties: CookbookDashboardPropertie
                         </div>
                       </div>
                       <RecipeVariantLabels variants={recipe.variants} text={text} />
-                      {recipe.summary === null ? null : <p>{recipe.summary}</p>}
+                      {recipe.summary === null ? null : <p>{recipeMarkdownText(recipe.summary)}</p>}
                       <div className="recipe-card__categories">
                         {recipe.category_public_ids.length === 0 ? (
                           <span>{text.dashboard.uncategorized}</span>
@@ -294,8 +333,8 @@ export default function CookbookDashboard(properties: CookbookDashboardPropertie
                   </article>
                 ))}
               </div>
-            )}
-            {selectedCategoryId === null && !isGlobalSearch && cookbook.frontpage.totalPages > 1 ? (
+            ) : null}
+            {isFeatured && cookbook.frontpage.totalPages > 1 ? (
               <RecipePagination
                 currentPage={cookbook.frontpage.page}
                 totalPages={cookbook.frontpage.totalPages}
@@ -305,7 +344,7 @@ export default function CookbookDashboard(properties: CookbookDashboardPropertie
                 }}
               />
             ) : null}
-            {(selectedCategoryId !== null || isGlobalSearch) && categoryTotalPages > 1 ? (
+            {showRecipes && !isFeatured && categoryTotalPages > 1 ? (
               <RecipePagination
                 currentPage={categoryPage}
                 totalPages={categoryTotalPages}

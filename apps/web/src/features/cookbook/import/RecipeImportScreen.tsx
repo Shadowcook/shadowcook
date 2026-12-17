@@ -137,15 +137,13 @@ export default function RecipeImportScreen(properties: Properties): JSX.Element 
   async function importRecipe(submission: ImportReviewSubmission): Promise<void> {
     setBusy(true);
     try {
+      const { document, ...selections }: ImportReviewSubmission = submission;
       const result: { publicId: string; slug: string } = await recipeImportRequest(
         properties.tenantSlug,
         '',
         {
-          json: JSON.stringify(submission.document),
-          slug: submission.slug,
-          categoryPublicIds: submission.categoryPublicIds,
-          ingredients: submission.ingredients,
-          units: submission.units,
+          json: JSON.stringify(document),
+          ...selections,
         },
       );
       properties.onImported(result.publicId);

@@ -117,6 +117,73 @@ test('PDF content retains authored text and resolves units, notes, quantities, a
   assert.ok(english.includes('gesiebt'));
 });
 
+test('PDF covers resolve recipe references in the description', (): void => {
+  const recipe: RecipeDetail = pdfRecipeFixture();
+  const linkedRecipe: NonNullable<RecipeDetail['recipe_links']>[number] = recipe.recipe_links![0]!;
+  recipe.summary = `Mit {recipe:${linkedRecipe.public_id}} servieren.`;
+  const cover: Content[] = createRecipePdfCover(recipe, de, undefined, {
+    tenantSlug: '@ursula',
+    origin: 'https://cookbook.example',
+  });
+  const serialized: string = JSON.stringify(cover);
+  assert.ok(serialized.includes('Mit '));
+  assert.ok(serialized.includes(linkedRecipe.title));
+  assert.ok(serialized.includes('https://cookbook.example/%40ursula/recipes/vanillesosse'));
+  assert.ok(!serialized.includes(linkedRecipe.public_id));
+});
+
+test('PDF descriptions and steps render recipe Markdown and keep links clickable', async (): Promise<void> => {
+  const recipe: RecipeDetail = pdfRecipeFixture();
+  const linkedRecipe: NonNullable<RecipeDetail['recipe_links']>[number] = recipe.recipe_links![0]!;
+  recipe.summary = [
+    '## Beschreibung',
+    '',
+    '**Fett und *kursiv***, <u>unterstrichen</u>, H<sub>2</sub>O und m<sup>2</sup>.',
+    '',
+    `- Mit **{recipe:${linkedRecipe.public_id}}** servieren.`,
+    '- [Siehe auch](/hinweise)',
+  ].join('\n');
+  recipe.steps[0]!.instruction = [
+    '### Vorbereitung',
+    '',
+    '3. Verrühren',
+    '   - Abschmecken',
+    '4. Backen',
+    '',
+    '> Warm servieren.',
+    '',
+    '| Zeit | Temperatur |',
+    '| --- | --- |',
+    '| 25 min | **180 °C** |',
+    '',
+    '![Bildbeschreibung](https://example.com/image.png)',
+    '',
+    '[Unsicher](javascript:example)',
+  ].join('\n');
+  const definition: TDocumentDefinitions = createRecipePdfDefinition(recipe, de, {
+    tenantSlug: '@ursula',
+    origin: 'https://cookbook.example',
+  });
+
+  const content: string = JSON.stringify(definition.content);
+  assert.match(content, /"bold":true,"italics":true,"text":"kursiv"/);
+  assert.match(content, /"decoration":"underline","text":"unterstrichen"/);
+  assert.match(content, /"sub":true,"sup":false,"text":"2"/);
+  assert.match(content, /"sup":true,"sub":false,"text":"2"/);
+  assert.match(content, /"fontSize":14/);
+  assert.match(content, /"fontSize":12/);
+  assert.match(content, /"ul":/);
+  assert.match(content, /"ol":/);
+  assert.match(content, /"start":3/);
+  assert.match(content, /"text":"Bildbeschreibung"/);
+  assert.doesNotMatch(content, /"link":"javascript:|example\.com\/image|\{recipe:/);
+
+  const buffer: Buffer = await pdfMake.createPdf(definition).getBuffer();
+  const binary: string = buffer.toString('latin1');
+  assert.match(binary, /\/URI \(https:\/\/cookbook\.example\/%40ursula\/recipes\/vanillesosse\)/);
+  assert.match(binary, /\/URI \(https:\/\/cookbook\.example\/hinweise\)/);
+});
+
 test('recipe headers place the large title above the smaller muted cookbook name on every page', (): void => {
   const recipe: RecipeDetail = pdfRecipeFixture();
   recipe.title = 'Käsekuchen';

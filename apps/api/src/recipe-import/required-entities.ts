@@ -7,6 +7,7 @@ export function requiredImportEntities(document: PortableRecipeDocument): {
   const ingredients: Set<string> = new Set();
   const units: Set<string> = new Set();
   for (const step of document.recipe.steps) {
+    if ('targetStep' in step) continue;
     for (const entry of step.entries) {
       if (entry.ingredientKey !== undefined) ingredients.add(entry.ingredientKey);
       if (entry.unitKey !== undefined) units.add(entry.unitKey);

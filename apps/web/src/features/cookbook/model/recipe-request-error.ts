@@ -1,7 +1,10 @@
 import type { Translation } from '../../../i18n';
 import { ApiRequestError } from '../../../lib/api/client.ts';
 
+export class RecipeEditorValidationError extends Error {}
+
 export function recipeRequestError(error: unknown, text: Translation): string {
+  if (error instanceof RecipeEditorValidationError) return error.message;
   if (!(error instanceof ApiRequestError)) return text.recipeEditor.connectionFailed;
 
   const messages: Readonly<Record<string, string>> = {

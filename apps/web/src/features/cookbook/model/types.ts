@@ -116,6 +116,7 @@ export interface EditableRecipe extends RecipeFacts {
   slug: string;
   title: string;
   summary: string | null;
+  nameAliases: string[];
   categoryPublicIds: string[];
   visibilityOverride: 'PRIVATE' | 'MEMBERS_ONLY' | 'PUBLIC' | null;
   discoverabilityOverride: 'DISCOVERABLE' | 'UNLISTED' | null;

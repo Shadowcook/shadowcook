@@ -1,0 +1,119 @@
+.sticky-note[data-color],
+.sticky-note__colors label[data-color] {
+  background-color: var(--sticky-note-background);
+  border-color: var(--sticky-note-border);
+  color: #24211e;
+}
+.sticky-note {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.9rem;
+  border: 2px dashed;
+  border-radius: 0.4rem;
+}
+.recipe-step__instruction + .sticky-note {
+  margin-top: 1rem;
+}
+.recipe-detail__summary-notes {
+  display: grid;
+  width: min(100%, 42rem);
+  margin-bottom: 2rem;
+}
+.recipe-detail__summary-notes .recipe-detail__summary {
+  margin-bottom: 0.75rem;
+}
+.sticky-note--display {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.sticky-note__controls {
+  display: flex;
+}
+.sticky-note textarea {
+  width: 100%;
+  font: inherit;
+  resize: vertical;
+}
+.sticky-note__actions,
+.sticky-note__colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.sticky-note__colors {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sticky-note__colors legend {
+  margin-bottom: 0.4rem;
+}
+.sticky-note__colors label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  border: 1px solid;
+  border-radius: 0.3rem;
+  padding: 0.25rem 0.45rem;
+}
+.sticky-note__colors input {
+  width: auto;
+  margin: 0;
+}
+:is(.sticky-note, .sticky-note__colors label)[data-color='yellow'] {
+  --sticky-note-background: #fff3bd;
+  --sticky-note-border: #8a6400;
+}
+:is(.sticky-note, .sticky-note__colors label)[data-color='orange'] {
+  --sticky-note-background: #ffe1c1;
+  --sticky-note-border: #9c4a0b;
+}
+:is(.sticky-note, .sticky-note__colors label)[data-color='red'] {
+  --sticky-note-background: #ffd9d6;
+  --sticky-note-border: #a0342d;
+}
+:is(.sticky-note, .sticky-note__colors label)[data-color='pink'] {
+  --sticky-note-background: #fbd9ec;
+  --sticky-note-border: #9a386b;
+}
+:is(.sticky-note, .sticky-note__colors label)[data-color='purple'] {
+  --sticky-note-background: #eadbff;
+  --sticky-note-border: #69409b;
+}
+:is(.sticky-note, .sticky-note__colors label)[data-color='blue'] {
+  --sticky-note-background: #d7ebff;
+  --sticky-note-border: #2d5b9c;
+}
+:is(.sticky-note, .sticky-note__colors label)[data-color='teal'] {
+  --sticky-note-background: #cef2ef;
+  --sticky-note-border: #146967;
+}
+:is(.sticky-note, .sticky-note__colors label)[data-color='green'] {
+  --sticky-note-background: #e2f1cd;
+  --sticky-note-border: #496d24;
+}
+
+button.sticky-note-icon {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 1.25rem;
+}
+
+.sticky-note__controls .sticky-note-icon {
+  color: inherit;
+  font-size: 1rem;
+}
+.sticky-note-toggle {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+@media print {
+  .sticky-note,
+  button.sticky-note-toggle,
+  .sticky-note-load-error {
+    display: none;
+  }
+}

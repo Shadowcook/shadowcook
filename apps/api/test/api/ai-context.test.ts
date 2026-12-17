@@ -224,6 +224,8 @@ test('the issued bearer credentials read overview, published recipe, history, re
   assert.equal(ingredients[0]!.ingredient_name, 'Salz');
   assert.equal(Number(ingredients[0]!.amount), 2);
   assert.equal(ingredients[0]!.note, 'Nach Geschmack');
+  const stepKey: string = recipe.json<{ steps: { step_key: string }[] }>().steps[0]!.step_key;
+  assert.match(stepKey, /^[0-9a-f-]{36}$/);
   const revisions: LightMyRequestResponse = await reader(manifest, 'revisions', recipeId);
   assert.equal(revisions.statusCode, 200, revisions.body);
   const history: RevisionSummary[] = revisions.json<{ revisions: RevisionSummary[] }>().revisions;
@@ -240,6 +242,8 @@ test('the issued bearer credentials read overview, published recipe, history, re
     );
     assert.equal(response.statusCode, 200, response.body);
     assert.equal(response.json<{ public_id: string }>().public_id, revision.public_id);
+    if (revision.status === 'PUBLISHED')
+      assert.equal(response.json<{ steps: { step_key: string }[] }>().steps[0]!.step_key, stepKey);
   }
   const draft: LightMyRequestResponse = await reader(manifest, 'draft', recipeId);
   assert.equal(draft.statusCode, 200, draft.body);

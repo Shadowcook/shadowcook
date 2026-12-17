@@ -20,6 +20,12 @@ import { subscribeToSessionChanges } from '../lib/browser/session-events';
 import type { HeadBarSession } from '../lib/server/head-bar-session';
 import HeadBarDropdown from './HeadBarDropdown';
 import LanguageSwitch from './LanguageSwitch';
+import CookbookSearch from '../features/cookbook/components/CookbookSearch';
+import { globalRecipeSearchPath } from '../features/cookbook/model/cookbook-search';
+import type {
+  CookbookSearchContext,
+  CookbookSearchLocation,
+} from '../features/cookbook/model/cookbook-search';
 
 const signedOut: HeadBarSession = {
   authenticated: false,
@@ -32,12 +38,16 @@ interface Properties {
   initialSession?: HeadBarSession;
   locale: Locale;
   currentPath?: string;
+  cookbookSearch?: CookbookSearchContext;
+  globalSearch?: CookbookSearchLocation;
 }
 
 function HeadBar({
   locale,
   initialSession = signedOut,
   currentPath = '',
+  cookbookSearch,
+  globalSearch,
 }: Properties): JSX.Element {
   const text: Translation = translations[locale];
   const [session, setSession] = useState<HeadBarSession>(initialSession);
@@ -88,7 +98,7 @@ function HeadBar({
   return (
     <>
       <OfflineNotice text={text.errorStates} />
-      <header className="head-bar">
+      <header className="head-bar head-bar--with-search">
         <a
           className="head-bar__home"
           href="/"
@@ -98,13 +108,22 @@ function HeadBar({
           <img className="head-bar__logo" src="/shadowcook-logo.png" alt="" aria-hidden="true" />
           <span className="head-bar__wordmark">{text.brandName}</span>
         </a>
+        <CookbookSearch
+          cookbook={cookbookSearch}
+          globalSearch={globalSearch}
+          text={text.dashboard}
+        />
         <div className="head-bar__controls">
           <a
             className="head-bar__explore head-bar__icon-button"
             href="/explore"
             aria-label={text.headBar.explore}
             title={text.headBar.explore}
-            aria-current={currentPath === '/explore' ? 'page' : undefined}
+            aria-current={
+              currentPath === '/explore' || currentPath === globalRecipeSearchPath
+                ? 'page'
+                : undefined
+            }
           >
             <FontAwesomeIcon icon={faCompass} aria-hidden="true" />
             <span>{text.headBar.explore}</span>

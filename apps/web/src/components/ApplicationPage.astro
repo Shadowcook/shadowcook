@@ -1,4 +1,5 @@
 ---
+import RecipeEditorActionBarMount from '../features/cookbook/components/RecipeEditorActionBarMount.astro';
 import CookbookScreen from '../features/cookbook/CookbookScreen';
 import AdminArea from '../features/admin/AdminArea';
 import InvitationScreen from './InvitationScreen';
@@ -20,6 +21,7 @@ import { buildCommit } from '../lib/server/build-info';
 import { loadAdminAreaState, loadHeadBarSession } from '../lib/server/head-bar-session';
 import { loadServerTenantCookbook } from '../lib/server/cookbook';
 import type { CookbookResponse } from '../features/cookbook/model/types';
+import { cookbookSearchLocation } from '../features/cookbook/model/cookbook-search';
 import { managementRoute } from '../features/cookbook/model/management-routing';
 import type { ManagementRoute } from '../features/cookbook/model/management-routing';
 import { publicCanonicalUrl } from '../lib/server/public-metadata';
@@ -104,7 +106,20 @@ const initialManagementRoute: ManagementRoute | undefined = isTenantManagementPa
     }
   </head>
   <body class={isCookbookPath ? 'cookbook-page' : undefined}>
-    <HeadBar currentPath={path} client:load initialSession={headBarSession} locale={locale} />
+    <HeadBar
+      currentPath={path}
+      client:load
+      initialSession={headBarSession}
+      locale={locale}
+      cookbookSearch={initialTenantCookbook?.tenant && tenantSlug
+        ? {
+            tenantSlug,
+            cookbookName: initialTenantCookbook.tenant.display_name,
+            initialLocation: cookbookSearchLocation(Astro.url, tenantSlug),
+          }
+        : undefined}
+    />
+    {isCookbookPath && <RecipeEditorActionBarMount />}
     <main
       class={isAdministrationPath || isTenantManagementPath || isAccountSettingsPath
         ? 'application-shell application-shell--admin'

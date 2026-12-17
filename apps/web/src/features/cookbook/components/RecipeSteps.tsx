@@ -3,13 +3,17 @@ import type { Translation } from '../../../i18n';
 import type { IngredientUsage, RecipeStep, RecipeLink } from '../model/types';
 import { ingredientAmountText, specialKindLabel } from '../model/recipe-presentation';
 import SpecialIngredientIcon from './SpecialIngredientIcon';
-import RecipeInstruction from './RecipeInstruction';
+import RecipeMarkdown from './RecipeMarkdown';
+import StickyNoteCard from '../sticky-notes/StickyNoteCard';
+import { stickyNotePath, type StickyNote, type StickyNoteSource } from '../sticky-notes/model';
 
 interface Properties {
   steps: RecipeStep[];
   recipeLinks?: RecipeLink[];
   tenantSlug?: string;
   text: Translation;
+  stickyNoteSource?: StickyNoteSource;
+  stickyNotes?: ReadonlyMap<string, StickyNote>;
 }
 
 export default function RecipeSteps({
@@ -17,6 +21,8 @@ export default function RecipeSteps({
   recipeLinks = [],
   tenantSlug,
   text,
+  stickyNoteSource,
+  stickyNotes,
 }: Properties): JSX.Element {
   return (
     <>
@@ -25,44 +31,59 @@ export default function RecipeSteps({
         <p className="eyebrow">{text.dashboard.preparation}</p>
       </div>
       <ol className="recipe-steps">
-        {steps.map((step: RecipeStep, index: number): JSX.Element => (
-          <li key={step.public_id}>
-            <ul>
-              {step.ingredients.map((ingredient: IngredientUsage): JSX.Element => (
-                <li key={`${ingredient.sort_order}-${ingredient.ingredient_name}`}>
-                  <span className="recipe-ingredient-amount">
-                    {ingredientAmountText(ingredient, text)}
-                  </span>
-                  <span className="recipe-step-entry">
-                    {ingredient.special_kind === null ? null : (
-                      <span
-                        className="recipe-special-icon"
-                        aria-label={specialKindLabel(ingredient.special_kind, text)}
-                        title={specialKindLabel(ingredient.special_kind, text)}
-                      >
-                        <SpecialIngredientIcon kind={ingredient.special_kind} />
-                      </span>
-                    )}
-                    <IngredientText ingredient={ingredient} text={text} />
-                    {ingredient.is_optional ? <em>{text.dashboard.optional}</em> : null}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <section>
+        {steps.map((step: RecipeStep, index: number): JSX.Element => {
+          const instruction: JSX.Element = (
+            <>
               <p className="recipe-step__number">
                 {text.dashboard.step} {index + 1}
               </p>
-              <p className="recipe-step__instruction">
-                <RecipeInstruction
-                  instruction={step.instruction}
-                  recipeLinks={recipeLinks}
-                  tenantSlug={tenantSlug}
-                />
-              </p>
-            </section>
-          </li>
-        ))}
+              <RecipeMarkdown
+                className="recipe-step__instruction"
+                source={step.instruction}
+                recipeLinks={recipeLinks}
+                tenantSlug={tenantSlug}
+              />
+            </>
+          );
+          return (
+            <li key={step.public_id} id={`step-${step.public_id}`}>
+              <ul className="recipe-step__ingredients">
+                {step.ingredients.map((ingredient: IngredientUsage): JSX.Element => (
+                  <li key={`${ingredient.sort_order}-${ingredient.ingredient_name}`}>
+                    <span className="recipe-ingredient-amount">
+                      {ingredientAmountText(ingredient, text)}
+                    </span>
+                    <span className="recipe-step-entry">
+                      {ingredient.special_kind === null ? null : (
+                        <span
+                          className="recipe-special-icon"
+                          aria-label={specialKindLabel(ingredient.special_kind, text)}
+                          title={specialKindLabel(ingredient.special_kind, text)}
+                        >
+                          <SpecialIngredientIcon kind={ingredient.special_kind} />
+                        </span>
+                      )}
+                      <IngredientText ingredient={ingredient} text={text} />
+                      {ingredient.is_optional ? <em>{text.dashboard.optional}</em> : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {stickyNoteSource !== undefined && stickyNotes !== undefined ? (
+                <StickyNoteCard
+                  path={stickyNotePath(stickyNoteSource.recipeId, step.public_id)}
+                  shareToken={stickyNoteSource.shareToken}
+                  initialNote={stickyNotes.get(step.public_id)}
+                  text={text}
+                >
+                  {instruction}
+                </StickyNoteCard>
+              ) : (
+                <section>{instruction}</section>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </>
   );

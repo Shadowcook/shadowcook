@@ -1,4 +1,6 @@
-import type { RecipeDetail, RecipeVariant } from './types.ts';
+import type { ContentText } from 'pdfmake/interfaces';
+import type { RecipeDetail, RecipeLink, RecipeVariant } from './types.ts';
+import { recipeReferencePattern } from './recipe-references.ts';
 
 export interface RecipePdfLinkContext {
   tenantSlug: string;
@@ -27,4 +29,31 @@ export function recipePdfSourceUrl(recipe: RecipeDetail, context: RecipePdfLinkC
     context,
     variant !== undefined && !variant.is_default ? variant.slug : undefined,
   );
+}
+
+export function recipePdfReferenceText(
+  source: string,
+  linksById: ReadonlyMap<string, RecipeLink>,
+  linkContext?: RecipePdfLinkContext,
+): ContentText[] {
+  const parts: ContentText[] = [];
+  let cursor: number = 0;
+  for (const match of source.matchAll(recipeReferencePattern)) {
+    if (match.index > cursor) parts.push({ text: source.slice(cursor, match.index) });
+    const reference: RecipeLink | undefined = linksById.get(match[1]!.toLowerCase());
+    if (reference === undefined) {
+      parts.push({ text: match[0] });
+    } else {
+      const linkedText: ContentText = { text: reference.title };
+      if (linkContext !== undefined) {
+        linkedText.link = recipePdfLinkUrl(reference.slug, linkContext);
+        linkedText.color = '#5b6242';
+        linkedText.decoration = 'underline';
+      }
+      parts.push(linkedText);
+    }
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < source.length) parts.push({ text: source.slice(cursor) });
+  return parts.length === 0 ? [{ text: '' }] : parts;
 }

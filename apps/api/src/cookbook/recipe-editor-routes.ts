@@ -1,3 +1,10 @@
+import { createDraftFromPublished, ensureDraft } from './recipe-draft.js';
+import {
+  parseRecipeNameAliases,
+  recipeNameAliasesSql,
+  replaceRecipeNameAliases,
+} from './recipe-name-aliases.js';
+import { activeRecipeShareLinkSql } from './recipe-read-access.js';
 import { parseIngredientAmount, type IngredientAmount } from './ingredient-amount.js';
 import { registerRecipeTrashRoutes } from './recipe-trash-routes.js';
 import { pruneRecipeImageHistory } from './recipe-image-retention.js';
@@ -37,6 +44,7 @@ interface RecipeDraftInput extends RecipeFactsInput {
   title: string;
   summary: string | null;
   categoryPublicIds: string[];
+  nameAliases?: string[];
 }
 
 interface RecipeMetadataInput {
@@ -79,6 +87,7 @@ interface DraftRow extends RecipeFactsRow {
   title: string;
   summary: string | null;
   category_public_ids: string[];
+  name_aliases: string[];
   visibility_override: RecipeVisibility | null;
   discoverability_override: RecipeDiscoverability | null;
   is_featured: boolean;
@@ -120,6 +129,7 @@ interface RevisionSnapshotRow extends RecipeFactsRow {
   published_at: Date;
   title: string;
   summary: string | null;
+  name_aliases: string[];
 }
 interface RevisionStepRow {
   step_key: string;
@@ -269,29 +279,61 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
   });
   api.get('/cookbook/tenants/:tenantSlug/editor-catalogue/recipes', async (request, reply) => {
     const tenantSlug: string = (request.params as { tenantSlug: string }).tenantSlug;
-    const tenantId: string | null = await requireTenantPermission(
+    const tenantId: string | null = await requireTenantAnyPermission(
       pool,
       request,
       reply,
       tenantSlug,
-      'recipe:update',
+      ['recipe:create', 'recipe:update'],
     );
     if (tenantId === null) return;
-    const query = request.query as { search?: unknown };
+    const query = request.query as { search?: unknown; publicIds?: unknown };
+    const publicIds: string[] | null =
+      typeof query.publicIds === 'string' ? query.publicIds.split(',') : null;
+    if (
+      query.publicIds !== undefined &&
+      (publicIds === null ||
+        publicIds.length > 100 ||
+        publicIds.some((id: string): boolean => !uuidPattern.test(id)))
+    ) {
+      return reply
+        .code(400)
+        .send({ code: 'INVALID_RECIPE_REFERENCES', error: 'Invalid recipe references.' });
+    }
     const search: string =
-      typeof query.search === 'string' ? query.search.trim().slice(0, 200) : '';
-    const recipes = await pool.query<EditorRecipeRow>(
-      `SELECT recipe.public_id, recipe_revision.title
+      publicIds === null && typeof query.search === 'string'
+        ? query.search.trim().slice(0, 200)
+        : '';
+    const principal = await currentAuthenticatedPrincipal(pool, request);
+    const recipes: QueryResult<EditorRecipeRow> = await pool.query<EditorRecipeRow>(
+      `WITH permissions AS (
+         SELECT COALESCE(bool_or(permission.permission_code = 'recipe:update'), false) AS can_update,
+                COALESCE(bool_or(permission.permission_code = 'recipe:visibility-update'), false) AS can_read_private
+         FROM tenant_membership_role AS role
+         INNER JOIN tenant_role_permission AS permission ON permission.tenant_role_id = role.tenant_role_id
+         WHERE role.tenant_id = $1 AND role.principal_id = $4
+       )
+       SELECT recipe.public_id, recipe_revision.title
        FROM ordinary_recipe AS recipe
-       INNER JOIN recipe_revision ON recipe_revision.id = COALESCE(recipe.draft_revision_id, recipe.published_revision_id)
+       INNER JOIN tenant ON tenant.id = recipe.tenant_id
+       CROSS JOIN permissions
+       INNER JOIN recipe_revision ON recipe_revision.id = CASE WHEN permissions.can_update
+         THEN COALESCE(recipe.draft_revision_id, recipe.published_revision_id)
+         ELSE recipe.published_revision_id
+       END
        WHERE recipe.deleted_at IS NULL AND recipe.tenant_id = $1
-         AND recipe_search_match_rank(recipe_revision.title, NULL, $2) < 3
-       ORDER BY recipe_search_match_rank(recipe_revision.title, NULL, $2),
-                recipe_revision.title
+         AND (permissions.can_update OR permissions.can_read_private
+           OR COALESCE(recipe.visibility_override, tenant.default_recipe_visibility) <> 'PRIVATE')
+         AND CASE WHEN $3::uuid[] IS NULL
+           THEN recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, NULL, $2) < 3
+           ELSE recipe.public_id = ANY($3)
+         END
+       ORDER BY recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, NULL, $2),
+                recipe_revision.title, recipe.public_id
        LIMIT 100`,
-      [tenantId, search],
+      [tenantId, search, publicIds, principal?.principal_id ?? null],
     );
-    return reply.send({
+    return reply.header('Cache-Control', 'no-store').send({
       recipes: recipes.rows.map((recipe: EditorRecipeRow) => ({
         publicId: recipe.public_id,
         title: recipe.title,
@@ -483,12 +525,11 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
         tenant.display_name AS cookbook_name, revision.version, ${recipeFactsSql('revision')},
         ${recipeCreatorDisplayNameSql()} AS creator_display_name,
         ${recipeContributorsSql()} AS contributors
-       FROM recipe_share_link
-       INNER JOIN ordinary_recipe AS recipe ON recipe.id = recipe_share_link.recipe_id
+       FROM ordinary_recipe AS recipe
        INNER JOIN tenant ON tenant.id = recipe.tenant_id
        INNER JOIN recipe_revision AS revision ON revision.id = recipe.published_revision_id
-       WHERE tenant.disabled_at IS NULL AND NOT tenant.name_reset_required AND recipe.deleted_at IS NULL AND recipe_share_link.token_hash = $1 AND recipe_share_link.revoked_at IS NULL
-         AND (recipe_share_link.expires_at IS NULL OR recipe_share_link.expires_at > now())`,
+       WHERE tenant.disabled_at IS NULL AND NOT tenant.name_reset_required AND recipe.deleted_at IS NULL
+         AND ${activeRecipeShareLinkSql('$1')}`,
       [tokenHash(token)],
     );
     const recipe = result.rows[0];
@@ -699,7 +740,7 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
        FROM ordinary_recipe AS recipe
        INNER JOIN recipe_revision ON recipe_revision.id = recipe.published_revision_id
        WHERE recipe.deleted_at IS NULL AND recipe.tenant_id = $1
-         AND recipe_search_match_rank(recipe_revision.title, recipe_revision.summary, $2) < 5`,
+         AND recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, recipe_revision.summary, $2) < 5`,
       [tenantId, filter],
     );
     const totalRecipes: number = recipeCount.rows[0]?.total_recipes ?? 0;
@@ -713,10 +754,10 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
        LEFT JOIN recipe_revision_category ON recipe_revision_category.recipe_revision_id = recipe_revision.id
        LEFT JOIN category ON category.id = recipe_revision_category.category_id
        WHERE recipe.deleted_at IS NULL AND recipe.tenant_id = $1
-         AND recipe_search_match_rank(recipe_revision.title, recipe_revision.summary, $2) < 5
+         AND recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, recipe_revision.summary, $2) < 5
        GROUP BY recipe.created_at, recipe.updated_at, recipe.visibility_override, recipe.discoverability_override, recipe.is_featured, recipe.published_revision_id, recipe.draft_revision_id, recipe.tenant_id, recipe.id, recipe.public_id, recipe.slug, recipe_revision.id, recipe_revision.title, recipe_revision.summary
        ORDER BY
-        recipe_search_match_rank(recipe_revision.title, recipe_revision.summary, $2),
+        recipe_revision_search_match_rank(recipe_revision.id, recipe_revision.title, recipe_revision.summary, $2),
          lower(recipe_revision.title),
          recipe_revision.title,
          recipe.public_id
@@ -776,6 +817,8 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
         [created.id, input.title, input.summary, user?.principal_id ?? null],
       );
       await createDefaultVariant(client, revision.rows[0]!.id);
+      if (input.nameAliases !== undefined)
+        await replaceRecipeNameAliases(client, revision.rows[0]!.id, input.nameAliases);
       await saveRecipeFacts(client, revision.rows[0]!.id, input);
       await recordRecipeContributor(client, revision.rows[0]!.id, user?.principal_id ?? null);
       await replaceCategories(client, revision.rows[0]!.id, tenantId, input.categoryPublicIds);
@@ -936,7 +979,7 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
       if (tenantId === null) return;
       const params = request.params as { publicId: string; revisionPublicId: string };
       const revision = await pool.query<RevisionSnapshotRow>(
-        `SELECT ${recipeImageSql('revision')}, revision.public_id, revision.version, revision.status, revision.published_at, revision.title, revision.summary, ${recipeFactsSql('revision')}
+        `SELECT ${recipeImageSql('revision')}, revision.public_id, revision.version, revision.status, revision.published_at, revision.title, revision.summary, ${recipeNameAliasesSql('revision')} AS name_aliases, ${recipeFactsSql('revision')}
          FROM recipe_revision AS revision
          INNER JOIN ordinary_recipe AS recipe ON recipe.id = revision.recipe_id
          WHERE recipe.deleted_at IS NULL AND recipe.tenant_id = $1 AND recipe.public_id = $2 AND revision.public_id = $3
@@ -1050,6 +1093,8 @@ export function registerRecipeEditorRoutes(api: FastifyInstance, pool: Pool): vo
         input.summary,
         draftId,
       ]);
+      if (input.nameAliases !== undefined)
+        await replaceRecipeNameAliases(client, draftId, input.nameAliases);
       await saveRecipeFacts(client, draftId, input);
       await replaceCategories(client, draftId, tenantId, input.categoryPublicIds);
       await client.query(
@@ -1735,8 +1780,12 @@ function parseRecipeDraftInput(value: unknown): RecipeDraftInput | null {
     categoryPublicIds === null
   )
     return null;
+  const nameAliases: string[] | null | undefined =
+    body.nameAliases === undefined ? undefined : parseRecipeNameAliases(body.nameAliases);
   const facts: RecipeFactsInput | null = parseRecipeFactsInput(body);
-  return facts === null ? null : { title, summary, categoryPublicIds, ...facts };
+  return facts === null || nameAliases === null
+    ? null
+    : { title, summary, categoryPublicIds, nameAliases, ...facts };
 }
 
 function parseRecipeMetadataInput(value: unknown): RecipeMetadataInput | null {
@@ -1785,64 +1834,6 @@ function parseVariantInput(value: unknown): VariantInput | null {
   return { ...facts, name, slug, isDefault: body.isDefault, isVisible: body.isVisible };
 }
 
-async function createDraftFromPublished(
-  client: PoolClient,
-  publishedId: string | null,
-  principalId: string | null,
-): Promise<string> {
-  if (publishedId === null) throw new Error('A recipe without a draft cannot be edited.');
-  const revision = await client.query<{ id: string }>(
-    `INSERT INTO recipe_revision (recipe_id, revision_no, status, title, summary, version, created_by_principal_id)
-     SELECT recipe_id, revision_no + 1, 'DRAFT', title, summary, version, $2 FROM recipe_revision WHERE id = $1 RETURNING id`,
-    [publishedId, principalId],
-  );
-  const draftId: string = revision.rows[0]!.id;
-  await client.query(
-    `INSERT INTO recipe_revision_media (recipe_revision_id, media_asset_id, usage_kind, sort_order)
-     SELECT $1, media_asset_id, usage_kind, sort_order FROM recipe_revision_media WHERE recipe_revision_id = $2`,
-    [draftId, publishedId],
-  );
-  await recordRecipeContributor(client, draftId, principalId);
-  await client.query(
-    `INSERT INTO recipe_revision_category (recipe_revision_id, category_id)
-     SELECT $1, category_id FROM recipe_revision_category WHERE recipe_revision_id = $2`,
-    [draftId, publishedId],
-  );
-  await client.query(
-    `INSERT INTO recipe_step (recipe_revision_id, step_key, sort_order, instruction)
-     SELECT $1, step_key, sort_order, instruction
-     FROM recipe_step WHERE recipe_revision_id = $2`,
-    [draftId, publishedId],
-  );
-  await client.query(
-    `INSERT INTO ingredient_usage (recipe_step_id, usage_key, ingredient_id, ingredient_alias_id, text_override, special_kind, unit_id, amount, amount_max, amount_text, is_optional, note, sort_order)
-     SELECT new_step.id, usage.usage_key, usage.ingredient_id, usage.ingredient_alias_id, usage.text_override, usage.special_kind, usage.unit_id, usage.amount, usage.amount_max, usage.amount_text, usage.is_optional, usage.note, usage.sort_order
-     FROM ingredient_usage AS usage
-     INNER JOIN recipe_step AS old_step ON old_step.id = usage.recipe_step_id
-     INNER JOIN recipe_step AS new_step ON new_step.recipe_revision_id = $1 AND new_step.sort_order = old_step.sort_order
-     WHERE old_step.recipe_revision_id = $2`,
-    [draftId, publishedId],
-  );
-  await client.query(
-    `INSERT INTO recipe_variant (recipe_revision_id, variant_key, name, slug, is_default, is_visible, difficulty, total_minutes, active_minutes, kcal, servings, utensils, diet)
-     SELECT $1, variant_key, name, slug, is_default, is_visible, difficulty, total_minutes, active_minutes, kcal, servings, utensils, diet
-     FROM recipe_variant WHERE recipe_revision_id = $2`,
-    [draftId, publishedId],
-  );
-  await client.query(
-    `INSERT INTO recipe_variant_step_override (variant_id, step_id, state)
-     SELECT new_variant.id, new_step.id, override.state
-     FROM recipe_variant_step_override AS override
-     INNER JOIN recipe_variant AS old_variant ON old_variant.id = override.variant_id
-     INNER JOIN recipe_step AS old_step ON old_step.id = override.step_id
-     INNER JOIN recipe_variant AS new_variant ON new_variant.recipe_revision_id = $1 AND new_variant.variant_key = old_variant.variant_key
-     INNER JOIN recipe_step AS new_step ON new_step.recipe_revision_id = $1 AND new_step.step_key = old_step.step_key
-     WHERE old_variant.recipe_revision_id = $2`,
-    [draftId, publishedId],
-  );
-  return draftId;
-}
-
 async function createDefaultVariant(client: PoolClient, revisionId: string): Promise<void> {
   await client.query(
     `INSERT INTO recipe_variant (recipe_revision_id, variant_key, name, slug, is_default, is_visible)
@@ -1863,39 +1854,7 @@ async function currentRevisionId(
   return result.rows[0]?.id ?? null;
 }
 
-export async function ensureDraft(
-  client: PoolClient,
-  tenantId: string,
-  publicId: string,
-  principalId: string | null,
-): Promise<string | null> {
-  const recipe = await client.query<{
-    id: string;
-    draft_revision_id: string | null;
-    published_revision_id: string | null;
-  }>(
-    'SELECT id, draft_revision_id, published_revision_id FROM ordinary_recipe AS recipe WHERE deleted_at IS NULL AND tenant_id = $1 AND public_id = $2 FOR UPDATE',
-    [tenantId, publicId],
-  );
-  const current = recipe.rows[0];
-  if (current === undefined) return null;
-  if (current.draft_revision_id !== null) {
-    await recordRecipeContributor(client, current.draft_revision_id, principalId);
-    return current.draft_revision_id;
-  }
-  const draftId: string = await createDraftFromPublished(
-    client,
-    current.published_revision_id,
-    principalId,
-  );
-  await client.query(
-    'UPDATE ordinary_recipe AS recipe SET draft_revision_id = $1, updated_at = now() WHERE id = $2',
-    [draftId, current.id],
-  );
-  return draftId;
-}
-
-async function variantsForRevision(pool: Pool, revisionId: string): Promise<object[]> {
+export async function variantsForRevision(pool: Pool, revisionId: string): Promise<object[]> {
   const variants = await pool.query<VariantRow>(
     `SELECT variant.id, variant.variant_key, variant.name, variant.slug, variant.is_default, variant.is_visible, ${variantFactsSql('variant')}
      FROM recipe_variant AS variant WHERE variant.recipe_revision_id = $1 ORDER BY variant.name`,
@@ -1975,7 +1934,7 @@ async function draftForRecipe(
 }
 
 function draftSelectSql(condition: string): string {
-  return `SELECT ${recipeImageSql('revision')}, recipe.public_id, recipe.slug, revision.title, revision.summary, ${recipeFactsSql('revision', 'published')},
+  return `SELECT ${recipeImageSql('revision')}, recipe.public_id, recipe.slug, revision.title, revision.summary, ${recipeNameAliasesSql('revision')} AS name_aliases, ${recipeFactsSql('revision', 'published')},
     COALESCE(array_agg(category.public_id) FILTER (WHERE category.public_id IS NOT NULL), '{}') AS category_public_ids,
     recipe.visibility_override, recipe.discoverability_override, recipe.is_featured,
     tenant.default_recipe_visibility, tenant.default_recipe_discoverability,
@@ -2011,6 +1970,7 @@ function draftResponse(row: DraftRow): object {
     title: row.title,
     summary: row.summary,
     categoryPublicIds: row.category_public_ids,
+    nameAliases: row.name_aliases,
     visibilityOverride: row.visibility_override,
     discoverabilityOverride: row.discoverability_override,
     isFeatured: row.is_featured,
@@ -2044,6 +2004,7 @@ function revisionSnapshotResponse(row: RevisionSnapshotRow): object {
     publishedAt: row.published_at.toISOString(),
     title: row.title,
     summary: row.summary,
+    nameAliases: row.name_aliases,
   };
 }
 function tokenHash(token: string): Buffer {

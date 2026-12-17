@@ -1,6 +1,11 @@
+import {
+  referencedRecipeOption,
+  searchImportRecipeTargets,
+  type ImportRecipeOption,
+} from './recipe-targets.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient, QueryResult } from 'pg';
-import { requireTenantPermission } from '../admin/authorization.js';
+import { requireTenantAnyPermission, requireTenantPermission } from '../admin/authorization.js';
 import { currentAuthenticatedPrincipal, type AuthenticatedPrincipal } from '../auth/principal.js';
 import { editorCategories, type EditorCategory } from '../cookbook/editor-categories.js';
 import { ingredientCatalogue, unitCatalogue } from './catalogue.js';
@@ -12,6 +17,7 @@ import {
   type IngredientCandidate,
 } from './matching.js';
 import { persistImportedRecipe } from './persist.js';
+import { lockImportTarget, selectImportVariant, type TargetRecipe } from './target.js';
 import { parseImportInput } from './requests.js';
 import { requiredImportEntities } from './required-entities.js';
 import {
@@ -26,6 +32,7 @@ import type {
   ImportPermissions,
   MatchCandidate,
   PortableRecipeDocument,
+  PortableStepReference,
   PortableIngredient,
   PortableUnit,
 } from './types.js';
@@ -34,6 +41,7 @@ interface ImportAccess {
   tenantId: string;
   principalId: string;
   permissions: ImportPermissions;
+  codes: string[];
 }
 
 async function importAccess(
@@ -43,13 +51,10 @@ async function importAccess(
 ): Promise<ImportAccess | null> {
   reply.header('cache-control', 'no-store');
   const slug: string = (request.params as { tenantSlug: string }).tenantSlug;
-  const tenantId: string | null = await requireTenantPermission(
-    pool,
-    request,
-    reply,
-    slug,
+  const tenantId: string | null = await requireTenantAnyPermission(pool, request, reply, slug, [
     'recipe:create',
-  );
+    'recipe:update',
+  ]);
   if (tenantId === null) return null;
   const principal: AuthenticatedPrincipal | null = await currentAuthenticatedPrincipal(
     pool,
@@ -66,6 +71,7 @@ async function importAccess(
   return {
     tenantId,
     principalId: principal.principal_id,
+    codes,
     permissions: {
       canAddIngredientAliases: codes.includes('ingredient:update'),
       canCreateIngredients: codes.includes('ingredient:create'),
@@ -139,11 +145,28 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
           );
           const units: MatchCandidate[] = await unitCatalogue(client, access.tenantId);
           const categories: EditorCategory[] = await editorCategories(client, access.tenantId);
+          const canUpdateRecipe: boolean = access.codes.includes('recipe:update');
+          const reference: PortableStepReference | undefined = document.recipe.steps.find(
+            (step): step is PortableStepReference => 'targetStep' in step,
+          );
+          const recipes: ImportRecipeOption[] =
+            canUpdateRecipe && reference !== undefined
+              ? await referencedRecipeOption(
+                  client,
+                  access.tenantId,
+                  reference.targetStep.recipePublicId,
+                )
+              : [];
           await client.query('COMMIT');
           return reply.send({
             document,
+            recipes,
             categories,
-            permissions: access.permissions,
+            permissions: {
+              ...access.permissions,
+              canCreateRecipe: access.codes.includes('recipe:create'),
+              canUpdateRecipe,
+            },
             ingredients: required.ingredients.map((source): EntitySuggestions => {
               const candidates: MatchCandidate[] = ingredientSuggestions(source, ingredients);
               return { key: source.key, candidates, suggestedPublicId: suggestedMatch(candidates) };
@@ -166,6 +189,37 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
         }
       },
     );
+
+    scope.get('/cookbook/tenants/:tenantSlug/recipe-imports/targets', async (request, reply) => {
+      const { tenantSlug }: { tenantSlug: string } = request.params as { tenantSlug: string };
+      const tenantId: string | null = await requireTenantPermission(
+        pool,
+        request,
+        reply,
+        tenantSlug,
+        'recipe:update',
+      );
+      if (tenantId === null) return;
+      const query: { title?: unknown; search?: unknown } = request.query as {
+        title?: unknown;
+        search?: unknown;
+      };
+      const suggest: boolean = query.title !== undefined;
+      const term: unknown = suggest ? query.title : query.search;
+      if (
+        (suggest && query.search !== undefined) ||
+        typeof term !== 'string' ||
+        term.length > 240 ||
+        term.includes('\0')
+      )
+        return reply.code(400).send({
+          code: 'INVALID_RECIPE_IMPORT',
+          error: 'Supply a recipe title or a search term.',
+        });
+      return reply.send({
+        recipes: await searchImportRecipeTargets(pool, tenantId, term.trim(), suggest),
+      });
+    });
 
     scope.get('/cookbook/tenants/:tenantSlug/recipe-imports/catalogue', async (request, reply) => {
       const access: ImportAccess | null = await importAccess(pool, request, reply);
@@ -234,6 +288,12 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
             code: 'INVALID_RECIPE_IMPORT',
             error: 'The recipe import request is invalid.',
           });
+        const permission: string = input.target === undefined ? 'recipe:create' : 'recipe:update';
+        if (!access.codes.includes(permission))
+          return reply.code(403).send({
+            code: 'TENANT_PERMISSION_REQUIRED',
+            error: 'A tenant permission is required.',
+          });
         const validation: RecipeValidation = validatePortableRecipe(input.json);
         if (validation.document === null)
           return reply.code(400).send({
@@ -241,7 +301,34 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
             error: 'The recipe document is invalid.',
             issues: validation.issues,
           });
-        if (validation.document.recipe.variants.length > 1 && !access.permissions.canCreateVariants)
+        const document: PortableRecipeDocument | null =
+          input.target?.mode === 'ADD_VARIANT'
+            ? selectImportVariant(validation.document, input.target.variantKey)
+            : validation.document;
+        if (document === null)
+          return reply.code(400).send({
+            code: 'INVALID_RECIPE_IMPORT',
+            error: 'The selected variant does not exist in the recipe document.',
+          });
+        const referencedStep: PortableStepReference | undefined =
+          validation.document.recipe.steps.find(
+            (step): step is PortableStepReference => 'targetStep' in step,
+          );
+        if (
+          referencedStep !== undefined &&
+          (input.target?.mode !== 'ADD_VARIANT' ||
+            referencedStep.targetStep.recipePublicId.toLowerCase() !==
+              input.target.recipePublicId.toLowerCase())
+        )
+          return reply.code(400).send({
+            code: 'IMPORT_TARGET_STEP_RECIPE_REQUIRED',
+            error: 'Step references require adding a variant to the referenced recipe.',
+          });
+        if (
+          !access.permissions.canCreateVariants &&
+          (input.target?.mode === 'ADD_VARIANT' ||
+            (input.target === undefined && document.recipe.variants.length > 1))
+        )
           return reply.code(403).send({
             code: 'IMPORT_CREATE_PERMISSION_REQUIRED',
             error: 'Permission to create variants is required.',
@@ -252,35 +339,48 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
           const mappings: ResolvedMappings = await resolveImportMappings(
             client,
             access.tenantId,
-            validation.document,
+            document,
             input.ingredients,
             input.units,
             access.permissions,
           );
+          const target: TargetRecipe | null =
+            input.target === undefined
+              ? null
+              : await lockImportTarget(client, access.tenantId, input.target.recipePublicId);
           const result: { publicId: string; slug: string } = await persistImportedRecipe(
             client,
             access.tenantId,
             access.principalId,
-            validation.document,
+            document,
             input,
             mappings,
+            target,
+            access.codes,
           );
           await client.query('COMMIT');
-          return reply.code(201).send(result);
+          return reply.code(input.target === undefined ? 201 : 200).send(result);
         } catch (error: unknown) {
           await client.query('ROLLBACK');
           if (error instanceof ImportConflict)
             return reply
               .code(
                 error.code === 'IMPORT_CREATE_PERMISSION_REQUIRED' ||
-                  error.code === 'IMPORT_ALIAS_PERMISSION_REQUIRED'
+                  error.code === 'IMPORT_ALIAS_PERMISSION_REQUIRED' ||
+                  error.code === 'IMPORT_VARIANT_PERMISSION_REQUIRED'
                   ? 403
-                  : 409,
+                  : error.code === 'RECIPE_NOT_FOUND'
+                    ? 404
+                    : 409,
               )
               .send({
                 code: error.code,
                 error:
-                  'The import selections could not be applied. Review the catalogue mappings and categories.',
+                  error.code === 'IMPORT_STEP_ORDER_CONFLICT'
+                    ? 'The imported shared steps are in a different order than in the target recipe.'
+                    : error.code === 'IMPORT_TARGET_STEP_MISSING'
+                      ? 'A referenced step is missing from the current target recipe draft.'
+                      : 'The import selections could not be applied. Review the catalogue mappings and categories.',
               });
           const code: string | undefined = (error as { code?: string }).code;
           if (code === '23505')

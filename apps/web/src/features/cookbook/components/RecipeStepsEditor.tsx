@@ -1,6 +1,6 @@
 import { formatIngredientAmount } from '../model/ingredient-amount';
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import type { ChangeEvent, JSX, MouseEvent, Ref, RefObject } from 'react';
+import type { JSX, Ref, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Translation } from '../../../i18n';
 import { localizedUnitSymbol, type UnitTranslations } from '../../../i18n/unit-localization';
@@ -10,10 +10,17 @@ import AdminIcon from '../../../components/AdminIcon';
 import MessageDialog from '../../../components/MessageDialog';
 import RecipeEditorSaveButton from './RecipeEditorSaveButton';
 import IngredientPicker from './IngredientPicker';
-import RecipeLinkPicker from './RecipeLinkPicker';
+import RecipeReferenceEditor, { type SetRecipeFormattingTarget } from './RecipeReferenceEditor';
+import { useRecipeReferenceTitles } from './useRecipeReferenceTitles';
 import type { DraftVariant } from './RecipeVariantsEditor';
 import { refreshStepVariants, setStepVariant, stepVariantKeys } from '../model/step-variants';
-import { recipeRequestError } from '../model/recipe-request-error';
+import { RecipeEditorValidationError, recipeRequestError } from '../model/recipe-request-error';
+import { reorderRecipeSteps } from '../model/recipe-step-order';
+import type { RecipeDragItem, RecipeDropTarget } from '../model/recipe-step-order';
+import RecipeDragHandle from './RecipeDragHandle';
+import RecipeMoveDialog from './RecipeMoveDialog';
+import type { RecipeMoveOption } from './RecipeMoveDialog';
+import { useRecipeDrag } from './useRecipeDrag';
 
 interface Unit {
   publicId: string;
@@ -21,6 +28,7 @@ interface Unit {
   translations: UnitTranslations;
 }
 interface Usage {
+  id: string;
   ingredientPublicId: string;
   ingredientAliasPublicId: string;
   ingredientName: string;
@@ -58,16 +66,6 @@ interface Step {
   instruction: string;
   ingredients: Usage[];
 }
-interface RecipeLinkSelection {
-  stepIndex: number;
-  start: number;
-  end: number;
-  search: string;
-}
-interface LinkedRecipe {
-  publicId: string;
-  title: string;
-}
 interface RecipeStepsEditorProperties {
   ref: Ref<RecipeStepsEditorHandle>;
   tenantSlug: string;
@@ -76,6 +74,7 @@ interface RecipeStepsEditorProperties {
   onDraftChanged: () => Promise<void>;
   variantsVersion: number;
   actionsContainer: HTMLDivElement | null;
+  setFormattingTarget: SetRecipeFormattingTarget;
   isBusy: boolean;
   onBusyChanged: (isBusy: boolean) => void;
   onPendingChanges: (hasChanges: boolean) => void;
@@ -84,7 +83,7 @@ interface RecipeStepsEditorProperties {
 export interface RecipeStepsEditorHandle {
   saveChanges: () => Promise<void>;
 }
-const emptyUsage: Usage = {
+const emptyUsage: Omit<Usage, 'id'> = {
   ingredientPublicId: '',
   ingredientAliasPublicId: '',
   ingredientName: '',
@@ -100,7 +99,11 @@ const emptyUsage: Usage = {
 export default function RecipeStepsEditor(properties: RecipeStepsEditorProperties): JSX.Element {
   const [steps, setSteps] = useState<Step[]>([]);
   const savedStepsState: RefObject<Step[] | null> = useRef<Step[] | null>(null);
-  const instructionRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
+  const instructionRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const referenceTitles: ReturnType<typeof useRecipeReferenceTitles> = useRecipeReferenceTitles(
+    properties.tenantSlug,
+    steps.map((step: Step): string => step.instruction),
+  );
   const [units, setUnits] = useState<Unit[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -112,7 +115,9 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
   );
   const editedStepIds: RefObject<Set<string>> = useRef<Set<string>>(new Set<string>());
   const [variants, setVariants] = useState<DraftVariant[]>([]);
-  const [recipeLinkSelection, setRecipeLinkSelection] = useState<RecipeLinkSelection | null>(null);
+  const [moveItem, setMoveItem] = useState<RecipeDragItem | null>(null);
+  const canMove: boolean = !isLoading && !isSaving && !properties.isBusy;
+  const drag: ReturnType<typeof useRecipeDrag> = useRecipeDrag(canMove, move);
   const base: string = `/cookbook/tenants/${encodeURIComponent(properties.tenantSlug)}/recipes/${properties.recipePublicId}/draft`;
   async function loadEditor(): Promise<void> {
     setIsLoading(true);
@@ -247,8 +252,70 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
       ),
     );
   }
-  function moveStep(index: number, direction: number): void {
-    setSteps((current): Step[] => move(current, index, direction));
+  function move(item: RecipeDragItem, target: RecipeDropTarget): void {
+    setSteps((current: Step[]): Step[] => reorderRecipeSteps(current, item, target));
+  }
+  function stepMoveLabel(index: number): string {
+    return properties.text.recipeEditor.moveStep.replace('{step}', String(index + 1));
+  }
+  function ingredientMoveLabel(stepIndex: number, index: number): string {
+    return properties.text.recipeEditor.moveIngredient
+      .replace('{step}', String(stepIndex + 1))
+      .replace('{position}', String(index + 1));
+  }
+  function moveLabel(item: RecipeDragItem): string {
+    if (item.kind === 'step') {
+      const index: number = steps.findIndex((step: Step): boolean => step.id === item.id);
+      return stepMoveLabel(index);
+    }
+    const stepIndex: number = steps.findIndex((step: Step): boolean => step.id === item.stepId);
+    const index: number =
+      steps[stepIndex]?.ingredients.findIndex((usage: Usage): boolean => usage.id === item.id) ??
+      -1;
+    return ingredientMoveLabel(stepIndex, index);
+  }
+  function moveOptions(item: RecipeDragItem): RecipeMoveOption[] {
+    if (item.kind === 'step') {
+      const others: Step[] = steps.filter((step: Step): boolean => step.id !== item.id);
+      const currentIndex: number = steps.findIndex((step: Step): boolean => step.id === item.id);
+      return steps.flatMap((_step: Step, index: number): RecipeMoveOption[] => {
+        if (index === currentIndex) return [];
+        const anchor: Step | undefined = others[index] ?? others.at(-1);
+        if (!anchor) return [];
+        return [
+          {
+            label: properties.text.recipeEditor.movePosition.replace(
+              '{position}',
+              String(index + 1),
+            ),
+            target: { kind: 'step', stepId: anchor.id, after: index === others.length },
+          },
+        ];
+      });
+    }
+
+    return steps.flatMap((step: Step, stepIndex: number): RecipeMoveOption[] => {
+      const currentIndex: number = step.ingredients.findIndex(
+        (usage: Usage): boolean => usage.id === item.id,
+      );
+      const others: Usage[] = step.ingredients.filter(
+        (usage: Usage): boolean => usage.id !== item.id,
+      );
+      return Array.from(
+        { length: others.length + 1 },
+        (_value: unknown, index: number): RecipeMoveOption => ({
+          label: properties.text.recipeEditor.moveIngredientPosition
+            .replace('{step}', String(stepIndex + 1))
+            .replace('{position}', String(index + 1)),
+          target: {
+            kind: 'ingredient',
+            stepId: step.id,
+            ingredientId: others[index]?.id,
+            after: false,
+          },
+        }),
+      ).filter((_option: RecipeMoveOption, index: number): boolean => index !== currentIndex);
+    });
   }
   function addStep(afterIndex?: number): void {
     const newStep: Step = { id: createBrowserUuid(), instruction: '', ingredients: [] };
@@ -263,7 +330,6 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
           : variant,
       ),
     );
-    setRecipeLinkSelection(null);
     setSteps((current: Step[]): Step[] => {
       const insertionIndex: number = afterIndex === undefined ? current.length : afterIndex + 1;
       return [...current.slice(0, insertionIndex), newStep, ...current.slice(insertionIndex)];
@@ -271,32 +337,6 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
     window.requestAnimationFrame((): void => {
       instructionRefs.current.get(newStep.id)?.focus();
     });
-  }
-  function moveUsage(stepIndex: number, usageIndex: number, direction: number): void {
-    setSteps((current): Step[] =>
-      current.map((step, candidate): Step =>
-        candidate !== stepIndex
-          ? step
-          : { ...step, ingredients: move(step.ingredients, usageIndex, direction) },
-      ),
-    );
-  }
-  function updateInstruction(stepIndex: number, value: string, cursor: number): void {
-    updateStep(stepIndex, { instruction: value });
-    const match: RecipeLinkSelection | null = recipeLinkSelectionAt(value, cursor, stepIndex);
-    setRecipeLinkSelection(match);
-  }
-  function insertRecipeLink(recipe: LinkedRecipe): void {
-    if (recipeLinkSelection === null) return;
-    const step: Step | undefined = steps[recipeLinkSelection.stepIndex];
-    if (step === undefined) return;
-    const syntax: string = `{recipe:${recipe.publicId}}`;
-    const instruction: string =
-      step.instruction.slice(0, recipeLinkSelection.start) +
-      syntax +
-      step.instruction.slice(recipeLinkSelection.end);
-    updateStep(recipeLinkSelection.stepIndex, { instruction });
-    setRecipeLinkSelection(null);
   }
   function effectiveState(variant: DraftVariant, stepId: string): boolean {
     const local = (variant.overrides ?? []).find((override) => override.stepId === stepId);
@@ -315,6 +355,18 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
     );
   }
   async function persistSteps(): Promise<void> {
+    const hasMissingInstruction: boolean = steps.some(
+      (step: Step): boolean =>
+        !step.instruction.trim() &&
+        step.ingredients.some((usage: Usage): boolean =>
+          Boolean(usage.ingredientPublicId || usage.textOverride.trim() || usage.specialKind),
+        ),
+    );
+    if (hasMissingInstruction) {
+      throw new RecipeEditorValidationError(
+        properties.text.recipeEditor.ingredientStepNeedsInstruction,
+      );
+    }
     await request<void>(`${base}/steps`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -369,7 +421,14 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
   }
   if (isLoading) return <p className="empty-state">{properties.text.loading}</p>;
   return (
-    <section className="recipe-steps-editor" inert={isSaving || properties.isBusy}>
+    <section
+      className="recipe-steps-editor"
+      inert={isSaving || properties.isBusy}
+      onPointerMove={drag.move}
+      onPointerUp={drag.end}
+      onPointerCancel={drag.cancel}
+      onLostPointerCapture={drag.cancel}
+    >
       <div className="recipe-steps-editor__heading">
         <h2>{properties.text.recipeEditor.steps}</h2>
         <button type="button" onClick={(): void => addStep()}>
@@ -377,30 +436,39 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
         </button>
       </div>
       {steps.map((step, stepIndex): JSX.Element => (
-        <article className="recipe-step-editor" key={step.id}>
+        <article
+          className="recipe-step-editor"
+          key={step.id}
+          data-recipe-step={step.id}
+          data-drop-append={
+            (drag.target?.kind === 'ingredient' &&
+              drag.target.stepId === step.id &&
+              drag.target.ingredientId === undefined) ||
+            undefined
+          }
+          data-drag-source={drag.sourceId === step.id || undefined}
+          data-drop-edge={
+            drag.target?.kind === 'step' && drag.target.stepId === step.id
+              ? drag.target.after
+                ? 'after'
+                : 'before'
+              : undefined
+          }
+        >
           <div className="recipe-step-editor__heading">
-            <strong>
-              {properties.text.dashboard.step} {stepIndex + 1}
-            </strong>
             <div>
-              <button
-                type="button"
-                className="recipe-step-editor__action button--secondary"
-                disabled={stepIndex === 0}
-                onClick={(): void => moveStep(stepIndex, -1)}
-                aria-label={properties.text.recipeEditor.moveStepUp}
-              >
-                <AdminIcon name="moveUp" />
-              </button>
-              <button
-                type="button"
-                className="recipe-step-editor__action button--secondary"
-                disabled={stepIndex === steps.length - 1}
-                onClick={(): void => moveStep(stepIndex, 1)}
-                aria-label={properties.text.recipeEditor.moveStepDown}
-              >
-                <AdminIcon name="moveDown" />
-              </button>
+              <RecipeDragHandle
+                item={{ kind: 'step', id: step.id }}
+                label={stepMoveLabel(stepIndex)}
+                drag={drag}
+                disabled={steps.length < 2}
+                onChoose={setMoveItem}
+              />
+              <strong>
+                {properties.text.dashboard.step} {stepIndex + 1}
+              </strong>
+            </div>
+            <div>
               <button
                 type="button"
                 className="recipe-step-editor__action button--secondary"
@@ -438,7 +506,26 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
             </fieldset>
             <strong>{properties.text.dashboard.ingredients}</strong>
             {step.ingredients.map((usage, usageIndex): JSX.Element => (
-              <div className="recipe-usage-editor" key={`${step.id}-${usageIndex}`}>
+              <div
+                className="recipe-usage-editor"
+                key={usage.id}
+                data-recipe-ingredient={usage.id}
+                data-drag-source={drag.sourceId === usage.id || undefined}
+                data-drop-edge={
+                  drag.target?.kind === 'ingredient' && drag.target.ingredientId === usage.id
+                    ? drag.target.after
+                      ? 'after'
+                      : 'before'
+                    : undefined
+                }
+              >
+                <RecipeDragHandle
+                  item={{ kind: 'ingredient', id: usage.id, stepId: step.id }}
+                  label={ingredientMoveLabel(stepIndex, usageIndex)}
+                  drag={drag}
+                  disabled={steps.length < 2 && step.ingredients.length < 2}
+                  onChoose={setMoveItem}
+                />
                 <input
                   value={usage.amount}
                   onChange={(event): void =>
@@ -535,88 +622,56 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
                   />
                   {properties.text.dashboard.optional}
                 </label>
-                <div className="recipe-usage-editor__actions">
-                  <button
-                    type="button"
-                    className="recipe-usage-editor__action button--secondary"
-                    disabled={usageIndex === 0}
-                    onClick={(): void => moveUsage(stepIndex, usageIndex, -1)}
-                    aria-label={properties.text.recipeEditor.moveIngredientUp}
-                    title={properties.text.recipeEditor.moveIngredientUp}
-                  >
-                    <AdminIcon name="moveUp" />
-                  </button>
-                  <button
-                    type="button"
-                    className="recipe-usage-editor__action button--secondary"
-                    disabled={usageIndex === step.ingredients.length - 1}
-                    onClick={(): void => moveUsage(stepIndex, usageIndex, 1)}
-                    aria-label={properties.text.recipeEditor.moveIngredientDown}
-                    title={properties.text.recipeEditor.moveIngredientDown}
-                  >
-                    <AdminIcon name="moveDown" />
-                  </button>
-                  <button
-                    type="button"
-                    className="recipe-usage-editor__action button--secondary"
-                    onClick={(): void =>
-                      updateStep(stepIndex, {
-                        ingredients: step.ingredients.filter(
-                          (_usage, index): boolean => index !== usageIndex,
-                        ),
-                      })
-                    }
-                    aria-label={properties.text.recipeEditor.deleteIngredient}
-                    title={properties.text.recipeEditor.deleteIngredient}
-                  >
-                    <AdminIcon name="delete" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="recipe-usage-editor__action button--secondary"
+                  onClick={(): void =>
+                    updateStep(stepIndex, {
+                      ingredients: step.ingredients.filter(
+                        (_usage, index): boolean => index !== usageIndex,
+                      ),
+                    })
+                  }
+                  aria-label={properties.text.recipeEditor.deleteIngredient}
+                  title={properties.text.recipeEditor.deleteIngredient}
+                >
+                  <AdminIcon name="delete" />
+                </button>
               </div>
             ))}
             <button
               type="button"
               className="recipe-step-editor__add-ingredient button--secondary"
+              data-drop-edge={
+                drag.target?.kind === 'ingredient' &&
+                drag.target.stepId === step.id &&
+                drag.target.ingredientId === undefined
+                  ? 'before'
+                  : undefined
+              }
               onClick={(): void =>
-                updateStep(stepIndex, { ingredients: [...step.ingredients, emptyUsage] })
+                updateStep(stepIndex, {
+                  ingredients: [...step.ingredients, { ...emptyUsage, id: createBrowserUuid() }],
+                })
               }
             >
               {properties.text.recipeEditor.addIngredient}
             </button>
           </div>
           <div className="recipe-step-editor__instruction">
-            <textarea
-              ref={(element: HTMLTextAreaElement | null): void => {
+            <RecipeReferenceEditor
+              editorRef={(element: HTMLDivElement | null): void => {
                 if (element === null) instructionRefs.current.delete(step.id);
                 else instructionRefs.current.set(step.id, element);
               }}
+              setFormattingTarget={properties.setFormattingTarget}
+              tenantSlug={properties.tenantSlug}
+              text={properties.text}
+              label={properties.text.recipeEditor.stepInstruction}
               value={step.instruction}
-              onChange={(event: ChangeEvent<HTMLTextAreaElement>): void =>
-                updateInstruction(
-                  stepIndex,
-                  event.currentTarget.value,
-                  event.currentTarget.selectionStart,
-                )
-              }
-              onClick={(event: MouseEvent<HTMLTextAreaElement>): void =>
-                setRecipeLinkSelection(
-                  recipeLinkSelectionAt(
-                    event.currentTarget.value,
-                    event.currentTarget.selectionStart,
-                    stepIndex,
-                  ),
-                )
-              }
-              aria-label={properties.text.recipeEditor.stepInstruction}
+              titles={referenceTitles}
+              onChange={(instruction: string): void => updateStep(stepIndex, { instruction })}
             />
-            {recipeLinkSelection?.stepIndex === stepIndex ? (
-              <RecipeLinkPicker
-                tenantSlug={properties.tenantSlug}
-                initialSearch={recipeLinkSelection.search}
-                text={properties.text}
-                onSelect={insertRecipeLink}
-              />
-            ) : null}
           </div>
           <button
             type="button"
@@ -628,6 +683,25 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
           </button>
         </article>
       ))}
+      {moveItem !== null && canMove ? (
+        <RecipeMoveDialog
+          title={moveLabel(moveItem)}
+          text={properties.text}
+          options={moveOptions(moveItem)}
+          onClose={(): void => setMoveItem(null)}
+          onMove={(target: RecipeDropTarget): void => {
+            move(moveItem, target);
+            setMoveItem(null);
+            window.requestAnimationFrame((): void => {
+              document
+                .querySelector<HTMLElement>(
+                  `[data-recipe-drag-handle="${CSS.escape(moveItem.id)}"]`,
+                )
+                ?.focus();
+            });
+          }}
+        />
+      ) : null}
       {message.length > 0 ? (
         <p className="message" role="status">
           {message}
@@ -657,25 +731,4 @@ export default function RecipeStepsEditor(properties: RecipeStepsEditorPropertie
           )}
     </section>
   );
-}
-
-function recipeLinkSelectionAt(
-  instruction: string,
-  cursor: number,
-  stepIndex: number,
-): RecipeLinkSelection | null {
-  const beforeCursor: string = instruction.slice(0, cursor);
-  const marker: number = beforeCursor.lastIndexOf('@');
-  if (marker === -1 || /\s/.test(beforeCursor.slice(marker + 1))) return null;
-  return { stepIndex, start: marker, end: cursor, search: beforeCursor.slice(marker + 1) };
-}
-
-function move<T>(items: T[], index: number, direction: number): T[] {
-  const target: number = index + direction;
-  if (target < 0 || target >= items.length) return items;
-  const next: T[] = [...items];
-  const item: T = next[index]!;
-  next[index] = next[target]!;
-  next[target] = item;
-  return next;
 }
