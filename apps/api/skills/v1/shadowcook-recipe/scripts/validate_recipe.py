@@ -48,7 +48,7 @@ def semantic_errors(document: dict) -> list[str]:
     references: dict[str, dict] = unique_keys(
         document.get("recipeReferences", []), "recipe reference", errors
     )
-    all_entries: list[dict] = [entry for step in recipe["steps"] for entry in step["entries"]]
+    all_entries: list[dict] = [entry for step in recipe["steps"] for entry in step.get("entries", [])]
     unique_keys(all_entries, "entry", errors)
     for catalogue in (document["ingredients"], document["units"]):
         source_keys: set[tuple] = set()
@@ -64,6 +64,14 @@ def semantic_errors(document: dict) -> list[str]:
             if identity in source_keys:
                 errors.append("Source identities must be unique within each catalogue.")
             source_keys.add(identity)
+    target_steps: list[dict] = [step["targetStep"] for step in steps.values() if "targetStep" in step]
+    target_recipes: set[str] = {target["recipePublicId"].lower() for target in target_steps}
+    if len(target_recipes) > 1:
+        errors.append("Referenced steps must belong to one target recipe.")
+    target_keys: set[str] = {target["stepKey"].lower() for target in target_steps}
+    if len(target_keys) != len(target_steps):
+        errors.append("A target step may only be declared once.")
+
     slugs: list[str] = [variant["slug"] for variant in recipe["variants"]]
     if len(slugs) != len(set(slugs)):
         errors.append("Variant slugs must be unique.")
@@ -104,7 +112,7 @@ def semantic_errors(document: dict) -> list[str]:
             errors.append(f"Entry {entry['key']} references an unknown unit.")
 
     for step in steps.values():
-        for reference in re.findall(r"\{recipe:([^}]+)\}", step["instruction"]):
+        for reference in re.findall(r"\{recipe:([^}]+)\}", step.get("instruction", "")):
             if reference not in references:
                 errors.append(f"Step {step['key']} references an unknown recipe: {reference}")
 
@@ -126,7 +134,7 @@ def semantic_errors(document: dict) -> list[str]:
         or len(recipe["steps"]) > 500
         or len(recipe["variants"]) > 50
         or len(document.get("recipeReferences", [])) > 100
-        or sum(len(step["entries"]) for step in recipe["steps"]) > 5000
+        or sum(len(step.get("entries", [])) for step in recipe["steps"]) > 5000
     ):
         errors.append("The recipe exceeds the supported complexity.")
     sources: list[dict] = (

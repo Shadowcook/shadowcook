@@ -23,6 +23,22 @@ export interface RecipeImportTranslation {
     emptyIngredients: string;
     emptyUnits: string;
   };
+  destination: {
+    label: string;
+    create: string;
+    update: string;
+    addVariant: string;
+    target: string;
+    searchPlaceholder: string;
+    searchFailed: string;
+    suggestions: string;
+    noSuggestions: string;
+    sourceVariant: string;
+    referencedStep: string;
+    referencedRecipeHint: string;
+    updateHint: string;
+    variantHint: string;
+  };
   title: string;
   description: string;
   source: string;
@@ -94,9 +110,27 @@ export const recipeImportEnglish: RecipeImportTranslation = {
     emptyIngredients: 'This recipe has no catalogue ingredients to assign.',
     emptyUnits: 'This recipe has no units to assign.',
   },
+  destination: {
+    label: 'Import action',
+    create: 'Create a new recipe',
+    update: 'Update an existing recipe',
+    addVariant: 'Add a variant to an existing recipe',
+    target: 'Target recipe',
+    searchPlaceholder: 'Search by recipe title or URL name…',
+    searchFailed: 'Recipe search failed. Try opening the search again.',
+    suggestions: 'Suggested recipes',
+    noSuggestions: 'No suggestions for this title. Search for a recipe by name.',
+    sourceVariant: 'Variant to import',
+    referencedStep: 'Existing step ({key})',
+    referencedRecipeHint: 'This file references existing steps and adds a variant to their recipe.',
+    updateHint:
+      'Finishing replaces the target draft’s title, summary, categories, steps and variants. The published version stays available until you publish the draft.',
+    variantHint:
+      'The selected variant reuses matching steps from the target draft. Choose a URL name that is unique within the target recipe.',
+  },
   title: 'Import recipe',
   description:
-    'Upload a Shadowcook recipe JSON file or paste its contents. Review the recipe and catalogue matches before saving a new draft.',
+    'Upload a Shadowcook recipe JSON file or paste its contents. Review the recipe and catalogue matches before saving the draft.',
   source: 'Recipe JSON',
   file: 'Upload a file',
   paste: 'Paste JSON',
@@ -150,6 +184,16 @@ export const recipeImportEnglish: RecipeImportTranslation = {
     large: 'The recipe JSON must not exceed 1 MiB.',
     incomplete:
       'Choose a match or a new entry for every ingredient and unit, and enter a recipe title and valid, unique recipe and variant URL names.',
+    IMPORT_VARIANT_PERMISSION_REQUIRED:
+      'You need permission to create, edit or remove the affected recipe variants.',
+    IMPORT_TARGET_STEP_RECIPE_REQUIRED:
+      'Step references can only be used to add a variant to the referenced recipe.',
+    IMPORT_TARGET_STEP_MISSING:
+      'A referenced step is missing from the target draft. Update the import file and try again.',
+    IMPORT_STEP_ORDER_CONFLICT:
+      'The shared steps appear in a different order in the target recipe. Put these steps in the target recipe’s order and import the file again.',
+    IMPORT_VARIANT_SLUG_CONFLICT: 'This variant URL name already exists in the target recipe.',
+    RECIPE_NOT_FOUND: 'The selected recipe is no longer available.',
     INVALID_RECIPE_DOCUMENT: 'The recipe JSON is invalid. Review the details below.',
     INVALID_RECIPE_IMPORT: 'The import settings are invalid. Check your selections.',
     IMPORT_MAPPING_INVALID: 'A selected entry no longer exists. Check the mappings again.',
@@ -206,9 +250,28 @@ export const recipeImportGerman: RecipeImportTranslation = {
     emptyIngredients: 'Dieses Rezept enthält keine zuzuordnenden Katalogzutaten.',
     emptyUnits: 'Dieses Rezept enthält keine zuzuordnenden Einheiten.',
   },
+  destination: {
+    label: 'Importaktion',
+    create: 'Neues Rezept anlegen',
+    update: 'Bestehendes Rezept aktualisieren',
+    addVariant: 'Variante zu einem bestehenden Rezept hinzufügen',
+    target: 'Zielrezept',
+    searchPlaceholder: 'Nach Rezeptname oder URL-Namen suchen…',
+    searchFailed: 'Die Rezeptsuche ist fehlgeschlagen. Öffne die Suche erneut.',
+    suggestions: 'Vorgeschlagene Rezepte',
+    noSuggestions: 'Keine Vorschläge zu diesem Titel. Suche nach einem Rezeptnamen.',
+    sourceVariant: 'Zu importierende Variante',
+    referencedStep: 'Vorhandener Schritt ({key})',
+    referencedRecipeHint:
+      'Diese Datei verweist auf vorhandene Schritte und fügt ihrem Rezept eine Variante hinzu.',
+    updateHint:
+      'Beim Fertigstellen werden Titel, Zusammenfassung, Kategorien, Schritte und Varianten des Zielentwurfs ersetzt. Die veröffentlichte Fassung bleibt bis zur Veröffentlichung des Entwurfs verfügbar.',
+    variantHint:
+      'Die ausgewählte Variante verwendet übereinstimmende Schritte aus dem Zielentwurf. Wähle einen URL-Namen, der im Zielrezept eindeutig ist.',
+  },
   title: 'Rezept importieren',
   description:
-    'Lade eine Shadowcook-Rezeptdatei im JSON-Format hoch oder füge ihren Inhalt ein. Prüfe das Rezept und die Zuordnungen, bevor du einen neuen Entwurf speicherst.',
+    'Lade eine Shadowcook-Rezeptdatei im JSON-Format hoch oder füge ihren Inhalt ein. Prüfe das Rezept und die Zuordnungen, bevor du den Entwurf speicherst.',
   source: 'Rezept-JSON',
   file: 'Datei hochladen',
   paste: 'JSON einfügen',
@@ -263,6 +326,16 @@ export const recipeImportGerman: RecipeImportTranslation = {
     large: 'Das Rezept-JSON darf höchstens 1 MiB groß sein.',
     incomplete:
       'Wähle für jede Zutat und Einheit einen bestehenden oder neuen Eintrag und gib einen Rezepttitel sowie gültige, eindeutige URL-Namen für das Rezept und seine Varianten ein.',
+    IMPORT_VARIANT_PERMISSION_REQUIRED:
+      'Dir fehlen Berechtigungen zum Anlegen, Bearbeiten oder Entfernen der betroffenen Rezeptvarianten.',
+    IMPORT_TARGET_STEP_RECIPE_REQUIRED:
+      'Schrittverweise können nur beim Hinzufügen einer Variante zum referenzierten Rezept verwendet werden.',
+    IMPORT_TARGET_STEP_MISSING:
+      'Ein referenzierter Schritt fehlt im Zielentwurf. Aktualisiere die Importdatei und versuche es erneut.',
+    IMPORT_STEP_ORDER_CONFLICT:
+      'Die gemeinsamen Schritte stehen im Zielrezept in einer anderen Reihenfolge. Übernimm die Reihenfolge aus dem Zielrezept und importiere die Datei erneut.',
+    IMPORT_VARIANT_SLUG_CONFLICT: 'Dieser Varianten-URL-Name ist im Zielrezept bereits vergeben.',
+    RECIPE_NOT_FOUND: 'Das ausgewählte Rezept ist nicht mehr verfügbar.',
     INVALID_RECIPE_DOCUMENT: 'Das Rezept-JSON ist ungültig. Prüfe die Hinweise unten.',
     INVALID_RECIPE_IMPORT: 'Die Importeinstellungen sind ungültig. Prüfe deine Auswahl.',
     IMPORT_MAPPING_INVALID:

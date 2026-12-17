@@ -1929,7 +1929,8 @@ paths:
       operationId: previewRecipeImport
       summary: Validates portable recipe JSON and suggests cookbook-local catalogue
         matches without writing data.
-      description: 'Requires recipe:create in the target cookbook. File contents and
+      description:
+        'Requires recipe:create or recipe:update in the target cookbook. File contents and
         pasted JSON are submitted as the same json string. The document is validated
         against the bundled v1 schema and semantic rules without fetching its $schema
         or source URLs. Limit: 1 MiB UTF-8 text, nesting depth 64, 500 ingredients,
@@ -2057,8 +2058,18 @@ paths:
   /cookbook/tenants/{tenantSlug}/recipe-imports:
     post:
       operationId: importRecipeDraft
-      summary: Imports a portable recipe as one new draft after explicit catalogue mapping.
-      description: 'Requires recipe:create in the target cookbook. File contents and
+      summary: Imports a portable recipe into a new or existing draft after explicit catalogue mapping.
+      description: 'A new recipe requires recipe:create. Existing targets require recipe:update.
+        UPDATE replaces the draft title, summary, categories, steps and variants. Variant
+        keys are retained for matching slugs, and variant:create, variant:update and
+        variant:delete apply to the corresponding changes. ADD_VARIANT requires
+        variant:create and adds the selected source variant as a non-default variant.
+        It resolves targetStep references by stable step key in the selected recipe draft. Documents
+        with targetStep references require ADD_VARIANT and must identify that same recipe.
+        Referenced steps use their existing catalogue assignments. It also reuses authored
+        steps with matching instructions and ordered entries after catalogue mapping. New steps are inserted in the imported order. Existing variants keep
+        their memberships and step order. Existing
+        recipe IDs, slugs and published revisions are retained. File contents and
         pasted JSON are submitted as the same json string. The document is validated
         against the bundled v1 schema and semantic rules without fetching its $schema
         or source URLs. Limit: 1 MiB UTF-8 text, nesting depth 64, 500 ingredients,
@@ -2086,6 +2097,27 @@ paths:
               $ref: '#/components/schemas/RecipeImportInput'
       responses:
         default: { $ref: '#/components/responses/UnexpectedError' }
+        '200':
+          description: Existing recipe draft updated with the target public ID and slug.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - publicId
+                  - slug
+                properties:
+                  publicId:
+                    type: string
+                    format: uuid
+                  slug:
+                    type: string
         '201':
           description: Draft created with new local public ID and selected URL slug.
           headers:
@@ -2108,7 +2140,8 @@ paths:
                   slug:
                     type: string
         '400':
-          description: INVALID_RECIPE_IMPORT or INVALID_RECIPE_DOCUMENT. Document failures
+          description:
+            INVALID_RECIPE_IMPORT, INVALID_RECIPE_DOCUMENT or IMPORT_TARGET_STEP_RECIPE_REQUIRED. Document failures
             include stable issue codes and JSON paths.
           headers:
             Cache-Control:
@@ -2128,7 +2161,7 @@ paths:
         '401':
           $ref: '#/components/responses/AuthenticationRequired'
         '403':
-          description: TENANT_PERMISSION_REQUIRED, PASSWORD_CHANGE_REQUIRED or IMPORT_CREATE_PERMISSION_REQUIRED or IMPORT_ALIAS_PERMISSION_REQUIRED.
+          description: TENANT_PERMISSION_REQUIRED, PASSWORD_CHANGE_REQUIRED or IMPORT_CREATE_PERMISSION_REQUIRED or IMPORT_ALIAS_PERMISSION_REQUIRED or IMPORT_VARIANT_PERMISSION_REQUIRED.
           headers:
             Cache-Control:
               schema:
@@ -2145,7 +2178,7 @@ paths:
                     ],
                 }
         '404':
-          description: TENANT_NOT_FOUND.
+          description: TENANT_NOT_FOUND or RECIPE_NOT_FOUND.
           headers:
             Cache-Control:
               schema:
@@ -2195,7 +2228,7 @@ paths:
                 }
         '409':
           description: IMPORT_MAPPING_INVALID, IMPORT_UNIT_MISMATCH, IMPORT_CATALOGUE_CONFLICT,
-            INVALID_RECIPE_CATEGORY or RECIPE_IMPORT_CONFLICT. No recipe or catalogue
+            INVALID_RECIPE_CATEGORY, IMPORT_VARIANT_SLUG_CONFLICT, IMPORT_STEP_ORDER_CONFLICT, IMPORT_TARGET_STEP_MISSING or RECIPE_IMPORT_CONFLICT. No recipe or catalogue
             changes are committed.
           headers:
             Cache-Control:
@@ -2212,11 +2245,82 @@ paths:
                       { '$ref': '#/components/schemas/UnhandledApiError' },
                     ],
                 }
+  /cookbook/tenants/{tenantSlug}/recipe-imports/targets:
+    get:
+      operationId: searchRecipeImportTargets
+      summary: Finds an existing recipe for an update or variant import.
+      description: Requires recipe:update. Supply exactly one query parameter, title or search.
+        Returns active recipes in the target cookbook, using the draft title when present.
+        Title suggestions include partial title matches and return at most 10 recipes.
+        Search results match titles and URL slugs and return at most 25 recipes.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: tenantSlug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: title
+          in: query
+          description: The current imported title used to suggest target recipes.
+          schema:
+            type: string
+            maxLength: 240
+        - name: search
+          in: query
+          description: A user-entered search term.
+          schema:
+            type: string
+            maxLength: 240
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        '200':
+          description: Ranked candidates. Empty query text returns an empty list.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [recipes]
+                properties:
+                  recipes:
+                    type: array
+                    maxItems: 25
+                    items:
+                      $ref: '#/components/schemas/RecipeImportTargetOption'
+        '400':
+          description: INVALID_RECIPE_IMPORT for an invalid search request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeImportError'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: TENANT_PERMISSION_REQUIRED or PASSWORD_CHANGE_REQUIRED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeImportError'
+        '404':
+          description: TENANT_NOT_FOUND.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeImportError'
   /cookbook/tenants/{tenantSlug}/recipe-imports/catalogue:
     get:
       operationId: searchRecipeImportCatalogue
       summary: Searches visible ingredients or units while reviewing an import.
-      description: Requires recipe:create. Ingredients belong to the receiving cookbook;
+      description:
+        Requires recipe:create or recipe:update. Ingredients belong to the receiving cookbook;
         units are instance-owned or belong to that cookbook. Searches names, aliases,
         unit symbols and stored unit translations. Returns at most 25 candidates. An empty search returns the first 25 visible entries.
       security:
@@ -10308,14 +10412,49 @@ components:
       additionalProperties: false
       required:
         - json
-        - slug
-        - categoryPublicIds
         - ingredients
         - units
+      if:
+        required: [target]
+      else:
+        required: [slug, categoryPublicIds]
+      allOf:
+        - if:
+            required: [target]
+            properties:
+              target:
+                properties:
+                  mode:
+                    const: UPDATE
+          then:
+            required: [categoryPublicIds]
       properties:
         json:
           type: string
+        target:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [mode, recipePublicId]
+              properties:
+                mode:
+                  const: UPDATE
+                recipePublicId:
+                  type: string
+                  format: uuid
+            - type: object
+              additionalProperties: false
+              required: [mode, recipePublicId, variantKey]
+              properties:
+                mode:
+                  const: ADD_VARIANT
+                recipePublicId:
+                  type: string
+                  format: uuid
+                variantKey:
+                  type: string
         slug:
+          description: URL slug for a new recipe.
           type: string
           pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
           maxLength: 160
@@ -10331,6 +10470,7 @@ components:
               - recipes
               - settings
         categoryPublicIds:
+          description: Category assignments for a new recipe or UPDATE.
           type: array
           items:
             type: string
@@ -10348,18 +10488,39 @@ components:
             $ref: '#/components/schemas/RecipeImportUnitMapping'
           maxItems: 200
       description:
-        Supply exactly one mapping for every ingredient/unit used by any recipe step. Unused catalogue
+        Supply exactly one mapping for every ingredient/unit used by the imported steps. ADD_VARIANT
+        uses only the selected variant’s authored steps. Referenced steps retain existing
+        catalogue assignments. Unused catalogue
         declarations are ignored. Source public IDs are not local mapping targets.
+    RecipeImportTargetOption:
+      type: object
+      additionalProperties: false
+      required: [publicId, slug, title]
+      properties:
+        publicId:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
     RecipeImportPreview:
       type: object
       additionalProperties: false
       required:
         - document
         - categories
+        - recipes
         - permissions
         - ingredients
         - units
       properties:
+        recipes:
+          type: array
+          description: The active target of an explicit step reference when the principal has recipe:update.
+          maxItems: 1
+          items:
+            $ref: '#/components/schemas/RecipeImportTargetOption'
         categories:
           type: array
           items:
@@ -10370,11 +10531,17 @@ components:
           type: object
           additionalProperties: false
           required:
+            - canCreateRecipe
+            - canUpdateRecipe
             - canCreateIngredients
             - canCreateUnits
             - canCreateVariants
             - canAddIngredientAliases
           properties:
+            canCreateRecipe:
+              type: boolean
+            canUpdateRecipe:
+              type: boolean
             canCreateIngredients:
               type: boolean
             canCreateUnits:
@@ -10631,9 +10798,15 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [public_id, sort_order, instruction, ingredients]
+            required: [public_id, step_key, sort_order, instruction, ingredients]
             properties:
               public_id: { type: string, format: uuid }
+              step_key:
+                {
+                  type: string,
+                  format: uuid,
+                  description: Stable step key across recipe revisions.,
+                }
               sort_order: { type: integer }
               instruction: { type: string, description: Authored Markdown source. }
               ingredients:
