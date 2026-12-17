@@ -1,7 +1,13 @@
 ## Self-host Shadowcook
 
-Download the Docker deployment package in a clean directory. The download URLs
-will become available after the first successful deployment package publication.
+The [installation guide](deployments/package/README.md) walks through installing
+Shadowcook on your computer or a Linux server, from setting up Docker to signing
+in as the first administrator. For the bundled database, set
+`POSTGRES_PASSWORD` and `PUBLIC_WEB_ORIGIN` in `.env` and generate the instance
+secret file before starting Shadowcook. The guide provides commands and examples
+for each step.
+
+Download the Docker deployment package in a clean directory.
 
 ```bash
 wget https://github.com/Shadowcook/shadowcook/releases/download/deployment-latest/shadowcook-deployment-latest.tar.gz
@@ -10,7 +16,7 @@ sha256sum -c SHA256SUMS && tar -xzf shadowcook-deployment-latest.tar.gz
 ```
 
 Open the bundled `README.md` in the extracted `shadowcook-deployment-<version>/`
-directory for installation and configuration. Use a version-specific download
+directory for the instructions that match your package. Use a version-specific download
 when you want to pin or reproduce the package bytes. For example, in a fresh
 download directory:
 
@@ -23,7 +29,7 @@ sha256sum -c SHA256SUMS && tar -xzf shadowcook-deployment-1.0.0.tar.gz
 The version in the bundled `VERSION` file identifies the Docker configuration
 and management scripts. The application has its own version. The Docker build
 gets application source from the repository and ref configured in `.env`,
-which defaults to `main` in the example. Pass a Git ref to `./upgrade.sh` to
+which defaults to the stable `production` branch. Pass a Git ref to `./upgrade.sh` to
 resolve, record and rebuild from that commit. Pin the application ref as well
 when you need a reproducible installation.
 
