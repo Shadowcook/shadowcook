@@ -1,5 +1,26 @@
 # Shadowcook v2 Release Notes
 
+## v2.3.0 – 2026-12-17
+
+### Recipe search
+
+- Search from the header across the current cookbook or all cookbooks. The category view also has a live filter for recipes in that category. Search works with the diet filter, and cross-cookbook results show each recipe's cookbook and link directly to the recipe. Results respect recipe visibility and access permissions.
+- Authors can add up to 20 alternate names per recipe. Searches match those names as well as the main title. Alternate names are also included in revision history, AI recipe reads, and cookbook exports.
+
+### Recipe editor, reading, and PDF export
+
+- The editor keeps actions such as saving and publishing in a toolbar that stays visible while scrolling. If the cookbook has no categories, the editor explains how to add one and lets authors save the recipe as a draft in the meantime.
+- Reorder preparation steps and move ingredients within or between steps using drag handles. The handles also open a destination picker for keyboard or tap input.
+- Recipe descriptions and preparation instructions support Markdown, with formatting controls in the editor. Insert links to other recipes with `@` search. The editor displays references by recipe title when available. PDF exports preserve Markdown formatting, including lists and tables, and include clickable links.
+- Signed-in readers can add private Sticky Notes to a published recipe's description and individual steps. Notes support Markdown and eight colors. Description notes persist across revisions and variants. All notes are excluded from recipe exports.
+
+### Recipe JSON import
+
+- The import wizard can create a recipe, replace the draft content of an existing recipe, or add one selected variant. Search for the destination recipe by title or URL slug. Updates and variant additions preserve the recipe URL and leave the published revision available until the draft is published.
+- Variant imports can reuse matching steps or reference existing steps by stable key while adding new or changed steps. The recipe authoring skill and JSON schema document step references, and AI recipe reads expose the keys.
+
+[Full comparison with v2.2.0](https://github.com/Shadowcook/shadowcook/compare/v2.2.0...v2.3.0)
+
 ## v2.2.0 – 2026-12-12
 
 ### Recipes and shopping lists
