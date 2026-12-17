@@ -1,0 +1,165 @@
+name: Publish Deployment Package
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Source branch, tag or full commit SHA already merged into main
+        type: string
+        required: true
+        default: main
+      dry_run:
+        description: Validate and build without remote changes
+        type: boolean
+        required: true
+        default: true
+      resume:
+        description: Recover an interrupted publication of this version and source
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deployment-package-release
+  cancel-in-progress: false
+
+env:
+  SOURCE_REF: ${{ inputs.ref }}
+  DRY_RUN: ${{ inputs.dry_run }}
+  RESUME: ${{ inputs.resume }}
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Shadowcook/shadowcook'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+      version: ${{ steps.source.outputs.version }}
+    steps:
+      - name: Checkout trusted workflow snapshot
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve source once
+        id: source
+        run: bash scripts/publish-deployment.sh resolve
+
+      - name: Checkout pinned package source
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          path: package-source
+          persist-credentials: false
+
+      - name: Set up Node from source toolchain file
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: package-source/.nvmrc
+          package-manager-cache: false
+
+      - name: Set up pnpm from source manifest
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: package-source/package.json
+          standalone: true
+
+      - name: Install locked dependencies and build package
+        working-directory: package-source
+        env:
+          SHADOWCOOK_DEPLOYMENT_OUTPUT_DIRECTORY: ${{ runner.temp }}/deployment-package
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          mkdir "$SHADOWCOOK_DEPLOYMENT_OUTPUT_DIRECTORY"
+          pnpm install --frozen-lockfile
+          npm run package:deployment
+
+      - name: Validate artifact and record metadata
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          PACKAGE_VERSION: ${{ steps.source.outputs.version }}
+        run: bash scripts/publish-deployment.sh build "$RUNNER_TEMP/deployment-package" "$SOURCE_SHA" "$PACKAGE_VERSION"
+
+      - name: Check release state without write credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          PACKAGE_VERSION: ${{ steps.source.outputs.version }}
+        run: bash scripts/publish-deployment.sh check "$RUNNER_TEMP/deployment-package" "$SOURCE_SHA" "$PACKAGE_VERSION"
+
+      - name: Save internal deployment package
+        if: ${{ !inputs.dry_run }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: deployment-package-${{ github.run_id }}
+          path: ${{ runner.temp }}/deployment-package/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+      - name: Report unsuccessful build or preflight
+        if: failure()
+        run: |
+          {
+            echo '### Deployment package build or read-only preflight failed'
+            echo 'See the failed step for details. No publication was attempted.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.repository == 'Shadowcook/shadowcook' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: deployment-release
+    steps:
+      - name: Checkout trusted publisher
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download deployment package from this run
+        uses: actions/download-artifact@v7
+        with:
+          name: deployment-package-${{ github.run_id }}
+          path: ${{ runner.temp }}/deployment-package
+
+      - name: Revalidate artifact before obtaining credentials
+        env:
+          SOURCE_SHA: ${{ needs.build.outputs.sha }}
+          PACKAGE_VERSION: ${{ needs.build.outputs.version }}
+        run: bash scripts/publish-deployment.sh check-artifact "$RUNNER_TEMP/deployment-package" "$SOURCE_SHA" "$PACKAGE_VERSION"
+
+      - name: Generate scoped release App token
+        id: release-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-administration: read
+
+      - name: Publish and verify deployment downloads
+        env:
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
+          RELEASE_APP_ID: ${{ vars.RELEASE_APP_ID }}
+          SOURCE_SHA: ${{ needs.build.outputs.sha }}
+          PACKAGE_VERSION: ${{ needs.build.outputs.version }}
+        run: bash scripts/publish-deployment.sh publish "$RUNNER_TEMP/deployment-package" "$SOURCE_SHA" "$PACKAGE_VERSION"
+
+      - name: Report release credential failure
+        if: failure() && steps.release-token.outcome == 'failure'
+        run: |
+          {
+            echo '### Deployment package publication blocked'
+            echo 'The release App token could not be created. Check the deployment-release environment and App installation permissions.'
+            echo 'No tags, releases or release assets were changed.'
+          } >> "$GITHUB_STEP_SUMMARY"

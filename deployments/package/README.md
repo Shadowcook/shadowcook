@@ -1,129 +1,186 @@
-# Shadowcook Docker deployment
+# Install Shadowcook with Docker
 
-The deployment package builds Shadowcook directly from Git. Docker resolves
-`SHADOWCOOK_SOURCE_REPOSITORY_URL#SHADOWCOOK_SOURCE_REF`, installs the locked
-workspace dependencies, builds the database package, API, and web application,
-then creates separate API and web runtime images. Runtime images contain only
-production dependencies and build output.
+Use these steps on a Linux server or your own computer. Docker builds Shadowcook
+from Git and runs the web app, API, and bundled PostgreSQL database. The default
+setup works on your own computer and on a server you can reach over SSH.
 
-Create a server-copyable package from a repository checkout with:
+## 1. Install the prerequisites
 
-```bash
-pnpm package:deployment
+- On Linux, install [Docker Engine](https://docs.docker.com/engine/install/) with
+  the [Docker Compose plugin](https://docs.docker.com/compose/install/linux/).
+  Follow the instructions for your Linux distribution.
+- On macOS or Windows, install and start
+  [Docker Desktop](https://docs.docker.com/desktop/). On Windows, run the commands
+  in a WSL terminal with Docker Desktop integration enabled for that distribution.
+- Have Git, OpenSSL, and tar available in your terminal. The machine running Docker
+  needs internet access to fetch the source code, base images, and dependencies.
+  You can use a text editor such as Nano to edit the configuration.
+
+On Ubuntu, Debian, or an Ubuntu WSL distribution, install these command-line
+tools with `sudo apt update && sudo apt install git openssl tar nano`.
+
+Check that your terminal can reach Docker and find the required tools.
+
+```sh
+docker info
+docker compose version
+git --version
+openssl version
+tar --version
 ```
 
-The command writes `dist/shadowcook-deployment-<version>.tar.gz`. Its contents
-are the Dockerfile, Compose configurations, `.env.example`, `upgrade.sh`, `backup-database.sh`,
-`restore-database.sh`, the standalone `clone-database.sh`,
-`database-tools.sh`,
-`.env.clone.example`, the Apache and Nginx reverse-proxy
-examples, and this guide.
-Extract the archive on the server, then continue in its top-level directory.
+## 2. Download and unpack the package
 
-`apache.reverse-proxy-example.conf` proxies HTTPS traffic to the bundled web
-listener. Enable Apache's `headers`, `proxy`, `proxy_http`, `rewrite`, and
-`ssl` modules, replace the example hostname and certificate paths, then set
-`PUBLIC_WEB_ORIGIN` to the same HTTPS origin in `.env`. The HTTPS virtual host
-must forward `X-Forwarded-Proto`, `X-Forwarded-Port`, and `X-Forwarded-Host`.
+Download `shadowcook-deployment-latest.tar.gz` and `SHA256SUMS` from the
+[deployment release](https://github.com/Shadowcook/shadowcook/releases/tag/deployment-latest).
+Save both files in the same empty directory on the machine that will run
+Shadowcook. Open a terminal in that directory, then run the following command
+to verify the archive and extract it if the check succeeds.
 
-`nginx.reverse-proxy-example.conf` is the equivalent Nginx configuration. Install it
-inside Nginx's `http` context, replace the hostname and certificate paths, and set
-`PUBLIC_WEB_ORIGIN` to the same HTTPS origin. Set the HTTP-01 challenge webroot to
-the directory used by your ACME client. Use either the Apache or the Nginx example.
-Both examples terminate HTTPS at the host proxy and forward to the loopback web listener.
+```sh
+sha256sum -c SHA256SUMS && tar -xzf shadowcook-deployment-latest.tar.gz
+```
 
-### Optional custom landing website
+On macOS, use `shasum -a 256 -c SHA256SUMS` in place of
+`sha256sum -c SHA256SUMS`. For a version-specific download, use the filename and
+checksum from that release.
 
-Both examples contain disabled custom-landing rules. Run your own website at
-`http://127.0.0.1:8080`, or replace this address in the commented directives.
-Uncomment the two Apache directives or all three Nginx location blocks, following
-the instructions in the configuration file. Keep Apache's custom rules before
-its general Shadowcook rules. Validate with `apachectl configtest` or `nginx -t`
-before reloading the chosen proxy.
+The archive creates a directory named `shadowcook-deployment-<version>`. In the
+example below, replace `1.0.0` with the version in the extracted directory's name.
+Run the remaining installation commands from inside that directory.
 
-The custom website receives exactly `/`, `/landing`, and `/landing/*` with paths
-and query parameters preserved. It must serve those paths itself. For example,
-`/landing/contact` stays `/landing/contact` upstream. Put its images, scripts, and
-styles under `/landing/assets/` and use absolute asset URLs from the root page.
-Link to `/explore` for cookbook discovery and optionally `/register` and `/login`.
-All other paths continue to reach Shadowcook, including `/landing-kitchen`,
-cookbook and recipe URLs, legal documents, authentication, API and MCP routes.
-The `landing` cookbook slug is reserved. Existing installations must check for
-slug collisions before enabling the custom website; do not rename existing cookbooks
-without a migration plan. With the optional rules commented out, Shadowcook's
-built-in landing page remains active.
+```sh
+cd shadowcook-deployment-1.0.0
+```
 
-### Forwarded headers and access logs
+## 3. Set the required values in .env
 
-AI context URLs contain credentials: bootstrap tokens in `/api/ai-context/{token}`
-and optional reader tokens in the `access_token` query parameter. Exclude these
-URLs from reverse-proxy, CDN, and access logs or redact their credentials before
-logging. The API redacts these credentials in its own request logs and unknown-route
-responses. This does not configure logging in external infrastructure.
+For a fresh installation, copy the example to the hidden configuration file
+`.env` and restrict access to it.
 
-The Apache example removes incoming `X-Forwarded-For`, `Forwarded`, and `X-Real-IP`
-headers before Apache adds the observed visitor IP. The Nginx example sets
-`X-Forwarded-For` to `$remote_addr` and removes `Forwarded` and `X-Real-IP`. Apply these directives to
-existing virtual hosts when upgrading. The web runtime sanitizes the IP chain
-from its socket peer before proxying requests to the API. Both layers accept
-forwarded IPs only from `SHADOWCOOK_WEB_TRUSTED_PROXIES` and
-`SHADOWCOOK_API_TRUSTED_PROXIES`, respectively. These comma-separated values
-accept IP addresses, CIDRs, and the `loopback`, `linklocal`, and `uniquelocal`
-range names. Compose defaults to `loopback,uniquelocal`; use specific proxy
-addresses or narrower CIDRs when untrusted peers share those private networks.
-Keep the web listener on loopback and the API internal to Compose. Outside
-Compose, unset proxy trust accepts only the directly connected peer IP.
+```sh
+cp -n .env.example .env
+chmod 600 .env
+```
 
-The web container and `npm start` use `server.ts`; do not start the built Astro
-entrypoint directly, as client-IP sanitization runs in this HTTP wrapper.
-Password login allows ten failed attempts per visitor IP in a rolling
-15-minute window and returns HTTP 429 with `Retry-After` when exhausted.
-Accounts are not independently locked by failed attempts.
+Generate a random password for the bundled PostgreSQL database.
 
-The web listener forwards `/api/*`, `/mcp`, and MCP OAuth discovery requests to
-the internal API. With the default `PUBLIC_API_ORIGIN`, configure MCP clients
-with `https://<public-host>/api/mcp`. `/mcp` is also forwarded directly and uses
-the same canonical OAuth resource metadata. An unauthenticated MCP initialize
-request returns HTTP 401 with a `WWW-Authenticate` header pointing to OAuth
-metadata.
+```sh
+openssl rand -hex 32
+```
 
-## Bundled PostgreSQL
+Open `.env` in your editor, for example with `nano .env`. Edit the existing
+lines for these two settings. In Nano, press Ctrl+O and then Enter to save,
+and Ctrl+X to close the editor.
 
-Copy `.env.example` to `.env`, replace the PostgreSQL password, and set the
-public origin. Create the Docker secret before starting the stack:
+| Setting | What to enter |
+| --- | --- |
+| `POSTGRES_PASSWORD` | Paste the password printed by OpenSSL after `POSTGRES_PASSWORD=`. The command produces 64 hexadecimal characters that can also be used in the database URL. |
+| `PUBLIC_WEB_ORIGIN` | Use `http://localhost:4321` for both a local install and the SSH tunnel below. If you already have a public HTTPS address, use that exact origin instead, for example `https://cookbook.example.com`. Include the scheme and any non-default port. |
 
-```bash
-cp .env.example .env
+Leave `INSTANCE_SECRET_KEY_FILE=./secrets/instance_secret_key` in place and create
+the file in the next step. The bundled database name, user, and loopback bind
+addresses can keep their defaults. Leave `PUBLIC_API_ORIGIN` commented out so
+it follows the web origin. The upgrade script fills in `SHADOWCOOK_BUILD_COMMIT`
+and records the selected commit in `SHADOWCOOK_SOURCE_REF`.
+
+Optionally set `BOOTSTRAP_ADMIN_EMAIL` to your own email address. The default
+first sign-in is `admin@localhost`. This setting takes effect when the first
+administrator is created.
+
+### If you already have a PostgreSQL database
+
+For a first installation with your own database, set these values in
+`.env` in place of configuring `POSTGRES_PASSWORD`.
+
+```dotenv
+COMPOSE_FILE=compose.external-postgres.yaml
+DATABASE_URL=postgresql://shadowcook:YOUR_PASSWORD@postgres.example.com:5432/shadowcook
+```
+
+Replace the example user, password, host, port, and database name with your
+connection details. Uncomment the `DATABASE_URL` line and percent-encode
+reserved characters in credentials, for example `@` as `%40`. Create the
+database first and give the connection role permission to create and migrate
+Shadowcook tables. Use an address reachable from the API container.
+`localhost` inside the container refers to the container itself. Configure the
+web origin and create the instance secret as for the bundled database.
+
+## 4. Create the instance secret
+
+Generate a separate key for this installation. The command writes 32 random
+bytes encoded as Base64 directly to the file. The shell's `set -C` prevents
+accidentally overwriting an existing key.
+
+```sh
 mkdir -p secrets
-openssl rand -base64 32 > secrets/instance_secret_key
-chmod 600 secrets/instance_secret_key
-./upgrade.sh main
+chmod 700 secrets
+(set -C; umask 022; openssl rand -base64 32 > secrets/instance_secret_key)
 ```
 
-The bundled database persists in the `postgres-data` Docker volume. The web
-application is available at `SHADOWCOOK_HTTP_BIND:SHADOWCOOK_HTTP_PORT`.
-The API is internal to Compose. Keep the default loopback binding when a host
-reverse proxy provides HTTPS.
+The private directory limits access on the host. Docker Compose mounts the file
+into the API container, where the application runs as a non-root user and needs
+to read it. Keep the key with your backups because it decrypts settings stored
+in PostgreSQL. Reuse it when upgrading or restoring this instance.
+[Docker Compose file-backed secrets](https://docs.docker.com/reference/compose-file/services/#secrets)
 
-The API applies migrations and the initial deployment seed before its health
-check becomes healthy. The web container waits for that check.
+## 5. Build and start Shadowcook
 
-To require Cloudflare Turnstile for public registration, set both
-`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` in `.env`, run `docker compose up -d` to
-recreate the API container, then enable Turnstile in the registration settings.
+Validate your configuration, then build and start the services from the stable
+`production` branch. Run the upgrade command with a restrictive file creation
+mask because it rewrites `.env`.
 
-## Existing PostgreSQL
+```sh
+docker compose config --quiet && (umask 077; ./upgrade.sh production)
+docker compose ps
+```
 
-Set `COMPOSE_FILE=compose.external-postgres.yaml` in `.env` and set
-`DATABASE_URL` to the connection string for the existing PostgreSQL database.
-The connection user must be able to create and migrate Shadowcook tables. Do
-not set bundled PostgreSQL credentials as a substitute for `DATABASE_URL` in
-this mode.
+The first build downloads dependencies and can take several minutes. The API
+creates the database tables and loads the initial deployment data. The web
+container starts after the API passes its health check. Run `docker compose ps`
+again until the web and API services show as healthy.
 
-Upgrade either deployment mode by passing a branch, tag, or commit hash:
+## 6. Open Shadowcook and sign in
 
-```bash
-./upgrade.sh v0.1.0
+- **On your own computer:** Open <http://localhost:4321/login> in Chrome or Firefox.
+  The production login uses a Secure cookie, which these browsers accept on
+  localhost. [Browser cookie behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies)
+- **On a remote server:** In a terminal on your own computer, open the SSH
+  tunnel below. Replace `your-user@your-server` with the SSH username and
+  address you use to log in. Keep that terminal open and use the same
+  <http://localhost:4321/login> address in Chrome or Firefox.
+- **With an existing HTTPS endpoint:** Open `/login` at the address you set in
+  `PUBLIC_WEB_ORIGIN`.
+
+```sh
+ssh -N -L 127.0.0.1:4321:127.0.0.1:4321 your-user@your-server
+```
+
+On the machine running Shadowcook, find the initial administrator's email and
+temporary password in the API log.
+
+```sh
+docker compose logs api | grep "Bootstrap administrator created"
+```
+
+Sign in with those credentials and follow the prompt to change the password.
+The temporary password is logged only when the administrator is created.
+Treat that log output as private.
+
+If the web app fails to start, check `docker compose ps -a` and
+`docker compose logs --tail=100 api web`. A port conflict with the bundled
+database can be resolved by changing `SHADOWCOOK_POSTGRES_PORT` in `.env`, for
+example to `5433`. If port `4321` is already taken, choose a free
+`SHADOWCOOK_HTTP_PORT` and update any corresponding port in
+`PUBLIC_WEB_ORIGIN`, the browser URL, and the SSH command.
+
+## Updating an installation
+
+To update to the latest stable application version, run the upgrade script from
+the deployment directory with the `production` branch.
+
+```sh
+(umask 077; ./upgrade.sh production)
 ```
 
 The script fetches the requested Git ref, resolves its commit, and stores the
@@ -183,8 +240,7 @@ For an existing default deployment and an additional test instance:
 | `PUBLIC_WEB_ORIGIN`        | `https://cookbook.example.com`      | `https://test-cookbook.example.com` |
 
 Host bind addresses and ports must not overlap. Internal container ports remain
-the same. Configure the reverse proxy to send each public domain to its instance's
-web host port. With external PostgreSQL, use a separate database per instance;
+the same. With external PostgreSQL, use a separate database per instance.
 `SHADOWCOOK_POSTGRES_PORT` only applies to the bundled database.
 
 Generate a separate instance secret for each new instance. Keep the existing
@@ -215,8 +271,8 @@ the environment from the existing containers.
 
 Use `./upgrade.sh <git-ref>` for a commit change. Changing only
 `SHADOWCOOK_SOURCE_REF` or `SHADOWCOOK_BUILD_COMMIT` in `.env` does not rebuild an
-existing image. `PUBLIC_WEB_ORIGIN` is also a build argument: after changing it,
-rebuild the images and apply the configuration explicitly:
+existing image. After changing `PUBLIC_WEB_ORIGIN`, rebuild the images and apply
+the configuration explicitly because the origin is a build argument.
 
 ```bash
 docker compose build
@@ -226,6 +282,17 @@ docker compose up -d
 `INSTANCE_SECRET_KEY_FILE` is mounted only as a Docker secret. Keep that file
 outside version control and retain the same key with database backups: it is
 required to decrypt operational secrets stored in PostgreSQL.
+
+To require Cloudflare Turnstile for public registration, set both
+`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` in `.env`, run `docker compose up -d`
+to recreate the API container, then enable Turnstile in the registration
+settings.
+
+The web listener forwards `/api/*`, `/mcp`, and MCP OAuth discovery requests to
+the internal API. With the default `PUBLIC_API_ORIGIN`, the MCP URL is your web
+origin followed by `/api/mcp`. The direct `/mcp` path uses the same canonical
+OAuth resource metadata. An unauthenticated MCP initialize request returns HTTP
+401 with a `WWW-Authenticate` header pointing to OAuth metadata.
 
 ## Recipe image storage
 
@@ -413,74 +480,3 @@ For manual recovery into a separately prepared empty database with host client t
 ```bash
 pg_restore --exit-on-error --no-owner --no-acl --dbname=RESTORE_DATABASE database.dump
 ```
-
-## Apache outage fallback
-
-This package contains a vhost example, not the active staging/production configuration.
-The repository does not identify the installed Apache versions or host filesystem paths.
-Packaging and container upgrades do not install or reload Apache configuration.
-
-Inspect `apachectl -v`, `apachectl -M` and the active HTTPS vhost on each host. The
-example's selective error interception requires Apache 2.4.47+ and the existing proxy,
-proxy_http, ssl, rewrite and headers modules plus alias and authz_core. Merge its outage
-directives into the actual vhost and adapt the host directory and upstream as needed.
-`/var/www/shadowcook-errors` is the example's suggested host path, not a container path.
-Install the static file before enabling the directives:
-
-```sh
-sudo install -d -m 755 /var/www/shadowcook-errors
-sudo install -m 644 errors/50x.html /var/www/shadowcook-errors/50x.html
-sudo apachectl configtest
-# After a successful check, use the host's normal graceful reload procedure:
-sudo apachectl graceful
-```
-
-Keep `ProxyPass /_errors/ !` before every catch-all proxy, including any custom landing
-website. Do not overwrite certificates or an existing vhost with the example. Use
-separate host directories if staging and production share a host. Repeat the static
-file installation when upgrading its copy; container upgrades do not update host files.
-
-The page is self-contained, uses no JavaScript, fonts, bundles, APIs or external assets,
-and remains usable without Node or PostgreSQL. It uses default English because Apache
-cannot resolve the application locale. Its copy is generated from the UI locale system
-with `node scripts/generate-static-error-page.mts`; commit the regenerated HTML after
-changing that copy.
-
-Only HTML GET/HEAD page requests enable selective 500/502/503/504 interception and
-local ErrorDocuments. `/api`, `/mcp`, `/.well-known` and `/_errors` are excluded.
-Upstream API responses, including JSON 4xx/5xx, pass through. Apache-generated API
-connection errors may still be HTML, which the client handles safely. Local
-ErrorDocument paths retain the original failure status. Static files and outage
-responses use `Cache-Control: no-store`; verify CDN rules do not override it.
-
-For Apache older than 2.4.47, remove the selective `ProxyErrorOverride On 500 502 503 504`
-line and retain `ProxyErrorOverride Off`. Local ErrorDocuments still cover
-Apache-generated failures; upstream-generated errors pass through. Upgrade Apache for
-selective interception. Never substitute unrestricted `ProxyErrorOverride On`.
-See [ProxyErrorOverride](https://httpd.apache.org/docs/2.4/mod/mod_proxy.html#proxyerroroverride)
-and [ErrorDocument](https://httpd.apache.org/docs/2.4/mod/core.html#errordocument).
-
-The optional local smoke test `bash scripts/test-apache-errors.sh` uses the existing
-`httpd:2.4-alpine` Docker image with no network, published ports or database. It checks
-the actual example's outage directives, page status preservation and API/MCP isolation.
-It does not validate the host's certificates, modules, vhost merging or CDN behavior.
-
-### Manual staging checklist
-
-Use an isolated staging vhost. Do not stop production services.
-
-- [ ] Record Apache version/modules, adapt paths, install the file, run `apachectl configtest`, then reload gracefully.
-- [ ] With staging Node stopped, request `/_errors/50x.html`: 200, no-store, no redirects or asset dependencies, usable on mobile and without JavaScript.
-- [ ] With staging Node unavailable, a page GET/HEAD with `Accept: text/html` returns branded static HTML and 502/503, never 200 or a redirect.
-- [ ] With a mock upstream page failure, each 500/502/503/504 retains its status and uses the static page. No proxy recursion occurs.
-- [ ] API 400/401/403/404/409/413/422/429/500/502/503/504 JSON passes through unchanged, even with `Accept: text/html`. Check MCP and discovery metadata too.
-- [ ] Homepage and valid cookbook/category/recipe/variant direct links and refreshes work; missing routes/resources show 404 and private recipe visibility is preserved.
-- [ ] Simulate a database failure, backend failure and browser offline condition separately. None claims that an existing cookbook is missing.
-- [ ] Expired authentication offers login with the intended destination; 403 remains access denied. Conflict/validation/upload/rate-limit feedback retains input and displays known Retry-After intervals.
-- [ ] Fail a recipe save, confirm edits remain, then retry manually; no repeated write occurs automatically.
-- [ ] Inject a React child render failure in a staging test build; recovery UI replaces the failed view.
-- [ ] Verify original status and no-store both directly at origin and through Cloudflare; restore the staging upstream after testing.
-
-If Apache/the origin is unreachable, Apache cannot serve the page. Cloudflare 521/522/
-523/524, DNS failures and visitor offline conditions are outside its coverage. No
-Cloudflare rules or account settings are changed; edge customization is separate work.

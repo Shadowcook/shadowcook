@@ -1,5 +1,13 @@
 # Shadowcook 2.0 implementation progress
 
+### Deployment package publication
+
+- Added independently versioned Docker deployment archives and a manual GitHub Actions workflow that publishes version-specific downloads and reconciles a permanent download alias with checksums and explicit recovery (architecture reference [Deployment](ARCHITECTURE.md#deployment)).
+
+### Release notes in the footer
+
+- Linked the application version to the release notes at the build commit and the abbreviated hash to the GitHub commit page ([Routes and discovery](ARCHITECTURE.md#routes-and-discovery)).
+
 ### Recipe Markdown
 
 - Added Markdown rendering for recipe descriptions, preparation steps, and private sticky notes. Recipe PDFs and metadata use readable text extracted from Markdown. The recipe authoring skill describes Markdown in portable recipe JSON (architecture: [Cookbook navigation, reading, and editing](ARCHITECTURE.md#cookbook-navigation-reading-and-editing), [Private sticky notes](ARCHITECTURE.md#private-sticky-notes), and [Public recipe authoring skill](ARCHITECTURE.md#public-recipe-authoring-skill)).
