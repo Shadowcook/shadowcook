@@ -41,7 +41,7 @@ jobs:
       version: ${{ steps.source.outputs.version }}
     steps:
       - name: Checkout trusted workflow snapshot
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -52,19 +52,20 @@ jobs:
         run: bash scripts/publish-deployment.sh resolve
 
       - name: Checkout pinned package source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ steps.source.outputs.sha }}
           path: package-source
           persist-credentials: false
 
       - name: Set up Node from source toolchain file
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version-file: package-source/.nvmrc
+          package-manager-cache: false
 
       - name: Set up pnpm from source manifest
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           package_json_file: package-source/package.json
           standalone: true
@@ -95,7 +96,7 @@ jobs:
 
       - name: Save internal deployment package
         if: ${{ !inputs.dry_run }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: deployment-package-${{ github.run_id }}
           path: ${{ runner.temp }}/deployment-package/
@@ -119,14 +120,14 @@ jobs:
     environment: deployment-release
     steps:
       - name: Checkout trusted publisher
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Download deployment package from this run
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: deployment-package-${{ github.run_id }}
           path: ${{ runner.temp }}/deployment-package
@@ -139,7 +140,7 @@ jobs:
 
       - name: Generate scoped release App token
         id: release-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
