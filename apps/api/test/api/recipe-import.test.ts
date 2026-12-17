@@ -22,6 +22,8 @@ import type {
   MatchCandidate,
   PortableRecipeDocument,
   PortableVariant,
+  PortableStep,
+  PortableStepReference,
 } from '../../src/recipe-import/types.js';
 import { requiredImportEntities } from '../../src/recipe-import/required-entities.js';
 import { loadCookbookExport } from '../../src/cookbook/export-data.js';
@@ -116,13 +118,17 @@ async function login(user: TestUser): Promise<string> {
   return String(response.headers['set-cookie']);
 }
 
-function example(name: string = 'simple'): PortableRecipeDocument {
+type AuthoredDocument = Omit<PortableRecipeDocument, 'recipe'> & {
+  recipe: Omit<PortableRecipeDocument['recipe'], 'steps'> & { steps: PortableStep[] };
+};
+
+function example(name: string = 'simple'): AuthoredDocument {
   return JSON.parse(
     readFileSync(
       new URL(`../../skills/v1/shadowcook-recipe/examples/${name}.json`, import.meta.url),
       'utf8',
     ),
-  ) as PortableRecipeDocument;
+  ) as AuthoredDocument;
 }
 
 function payload(document: PortableRecipeDocument, slug: string): ImportInput {
@@ -170,7 +176,7 @@ async function counts(): Promise<object> {
 }
 
 test('preview validates without writes, suggests exact aliases and retains unknown unit ambiguity', async (): Promise<void> => {
-  const document: PortableRecipeDocument = example();
+  const document: AuthoredDocument = example();
   document.ingredients[1]!.name = 'Salz';
   const beforeCounts: object = await counts();
   const response: LightMyRequestResponse = await api.inject({
@@ -210,7 +216,7 @@ test('preview validates without writes, suggests exact aliases and retains unkno
 });
 
 test('import creates an unpublished draft with amounts, ordered variants and unverified provenance', async (): Promise<void> => {
-  const document: PortableRecipeDocument = example('variants');
+  const document: AuthoredDocument = example('variants');
   const [rangeEntry, textEntry] = document.recipe.steps[0]!.entries;
   rangeEntry!.amountMax = '550.123456789012';
   delete textEntry!.amount;
@@ -318,7 +324,7 @@ test('foreign selections, incompatible units and duplicate catalogue names roll 
   const categories: ImportInput = payload(example(), 'foreign-category');
   categories.categoryPublicIds = [foreignCategory.publicId];
   assert.equal((await submit(categories)).json<{ code: string }>().code, 'INVALID_RECIPE_CATEGORY');
-  const document: PortableRecipeDocument = example();
+  const document: AuthoredDocument = example();
   document.units[0]!.conversion!.baseFactor = '1000';
   assert.equal(
     (await submit(payload(document, 'wrong-unit'))).json<{ code: string }>().code,
@@ -407,7 +413,7 @@ test('explicit ingredient aliases require update permission, preserve authored n
       [tenant.id],
     )
   ).rows[0]!;
-  const document: PortableRecipeDocument = example();
+  const document: AuthoredDocument = example();
   document.ingredients[1]!.name = 'Sodium chloride';
   const input: ImportInput = payload(document, 'alias-import');
   input.ingredients[1] = {
@@ -510,7 +516,7 @@ test('updates the target draft while retaining the published recipe, URL and mat
   });
   assert.equal(published.statusCode, 200, published.body);
   const [retained]: ImportedVariant[] = await importedVariants(recipePublicId);
-  const replacement: PortableRecipeDocument = example();
+  const replacement: AuthoredDocument = example();
   replacement.recipe.title = 'Revised title';
   replacement.recipe.variants[0]!.slug = retained!.slug;
   const update: ImportInput = {
@@ -552,11 +558,11 @@ test('appends only the selected variant and its steps, and rolls back a duplicat
   assert.equal(created.statusCode, 201, created.body);
   const recipePublicId: string = created.json<{ publicId: string }>().publicId;
   const beforeImport: ImportedVariant[] = await importedVariants(recipePublicId);
-  const document: PortableRecipeDocument = example('variants');
+  const document: AuthoredDocument = example('variants');
   const selected: PortableVariant = document.recipe.variants[0]!;
   selected.slug = 'new-soup-variant';
-  const selectedSteps: PortableRecipeDocument['recipe']['steps'] = document.recipe.steps.filter(
-    (step): boolean => selected.includedStepKeys.includes(step.key),
+  const selectedSteps: PortableStep[] = document.recipe.steps.filter((step): boolean =>
+    selected.includedStepKeys.includes(step.key),
   );
   const input: ImportInput = {
     ...payload(
@@ -599,4 +605,146 @@ test('appends only the selected variant and its steps, and rolls back a duplicat
   assert.equal(conflict.json<{ code: string }>().code, 'IMPORT_VARIANT_SLUG_CONFLICT');
   assert.deepEqual(await counts(), beforeConflict);
   assert.deepEqual(await importedVariants(recipePublicId), afterImport);
+});
+
+test('shares matching step rows, inserts changed steps in order, and rejects incompatible shared order', async (): Promise<void> => {
+  const original: AuthoredDocument = example();
+  original.recipe.steps.push({ key: 'serve', instruction: 'Serve the salad.', entries: [] });
+  original.recipe.variants[0]!.includedStepKeys.push('serve');
+  const created: LightMyRequestResponse = await submit(payload(original, 'shared-steps'));
+  assert.equal(created.statusCode, 201, created.body);
+  const recipePublicId: string = created.json<{ publicId: string }>().publicId;
+  const catalogue: QueryResult<{ canonical_name: string; public_id: string }> =
+    await database.pool.query(
+      'SELECT canonical_name, public_id FROM ingredient WHERE owner_tenant_id = $1',
+      [tenant.id],
+    );
+  const mappings: ImportInput['ingredients'] = original.ingredients.map((ingredient) => ({
+    key: ingredient.key,
+    action: 'EXISTING',
+    publicId: catalogue.rows.find(
+      (row): boolean => row.canonical_name === ingredient.name + ' shared-steps',
+    )!.public_id,
+  }));
+  const imported: AuthoredDocument = structuredClone(original);
+  const shared: PortableStep = imported.recipe.steps[0]!;
+  shared.entries[0]!.amount = '400.00';
+  const changed: typeof shared = structuredClone(shared);
+  changed.key = 'prepare-extra';
+  changed.entries[0]!.amount = '200';
+  for (const entry of changed.entries) entry.key += '-extra';
+  imported.recipe.steps.splice(1, 0, changed);
+  imported.recipe.variants[0]!.slug = 'with-extra-tomatoes';
+  imported.recipe.variants[0]!.includedStepKeys = ['prepare', 'prepare-extra', 'serve'];
+  const input: ImportInput = {
+    json: JSON.stringify(imported),
+    target: { mode: 'ADD_VARIANT', recipePublicId, variantKey: 'default' },
+    ingredients: mappings,
+    units: [{ key: 'g', action: 'EXISTING', publicId: unitId }],
+  };
+  const response: LightMyRequestResponse = await submit(input);
+  assert.equal(response.statusCode, 200, response.body);
+  const memberships: QueryResult<{ slug: string; steps: string[] }> = await database.pool.query(
+    `SELECT variant.slug, array_agg(step.id ORDER BY step.sort_order) AS steps
+     FROM recipe
+     INNER JOIN recipe_variant AS variant ON variant.recipe_revision_id = recipe.draft_revision_id
+     INNER JOIN recipe_variant_step_override AS membership ON membership.variant_id = variant.id
+     INNER JOIN recipe_step AS step ON step.id = membership.step_id
+     WHERE recipe.public_id = $1 GROUP BY variant.id ORDER BY variant.slug`,
+    [recipePublicId],
+  );
+  const [base, added]: typeof memberships.rows = memberships.rows;
+  assert.equal(base!.steps.length, 2);
+  assert.equal(added!.steps.length, 3);
+  assert.deepEqual([added!.steps[0], added!.steps[2]], base!.steps);
+  assert.ok(!base!.steps.includes(added!.steps[1]!));
+
+  imported.recipe.steps.reverse();
+  imported.recipe.variants[0]!.slug = 'reversed';
+  imported.recipe.variants[0]!.includedStepKeys.reverse();
+  const conflict: LightMyRequestResponse = await submit({
+    ...input,
+    json: JSON.stringify(imported),
+  });
+  assert.equal(conflict.statusCode, 409, conflict.body);
+  assert.equal(conflict.json<{ code: string }>().code, 'IMPORT_STEP_ORDER_CONFLICT');
+  assert.equal((await importedVariants(recipePublicId)).length, 2);
+});
+
+test('links the explicitly referenced step by stable key across revisions without copying entries', async (): Promise<void> => {
+  const original: AuthoredDocument = example();
+  original.recipe.steps.push(
+    { key: 'rest', instruction: 'Let the salad rest.', entries: [] },
+    { key: 'rest-again', instruction: 'Let the salad rest.', entries: [] },
+  );
+  original.recipe.variants[0]!.includedStepKeys.push('rest', 'rest-again');
+  const created: LightMyRequestResponse = await submit(payload(original, 'reference-target'));
+  assert.equal(created.statusCode, 201, created.body);
+  const recipePublicId: string = created.json<{ publicId: string }>().publicId;
+  const published: LightMyRequestResponse = await api.inject({
+    method: 'POST',
+    url: `/cookbook/tenants/${tenant.slug}/recipes/${recipePublicId}/publish`,
+    headers: { cookie },
+  });
+  assert.equal(published.statusCode, 200, published.body);
+  const key: QueryResult<{ step_key: string }> = await database.pool.query(
+    `SELECT step.step_key FROM recipe
+     INNER JOIN recipe_step AS step ON step.recipe_revision_id = recipe.published_revision_id
+     WHERE recipe.public_id = $1 AND step.sort_order = 2`,
+    [recipePublicId],
+  );
+  const reference: PortableStepReference = {
+    key: 'shared-rest',
+    targetStep: { recipePublicId, stepKey: key.rows[0]!.step_key },
+  };
+  const document: PortableRecipeDocument = {
+    ...original,
+    recipe: {
+      ...original.recipe,
+      steps: [reference, { key: 'finish', instruction: 'Serve chilled.', entries: [] }],
+      variants: [
+        {
+          ...original.recipe.variants[0]!,
+          slug: 'chilled',
+          includedStepKeys: [reference.key, 'finish'],
+        },
+      ],
+    },
+  };
+  const input: ImportInput = {
+    json: JSON.stringify(document),
+    target: { mode: 'ADD_VARIANT', recipePublicId, variantKey: 'default' },
+    ingredients: [],
+    units: [],
+  };
+  const wrongRecipe: LightMyRequestResponse = await submit({
+    ...input,
+    target: { mode: 'ADD_VARIANT', recipePublicId: randomUUID(), variantKey: 'default' },
+  });
+  assert.equal(wrongRecipe.statusCode, 400, wrongRecipe.body);
+  assert.equal(wrongRecipe.json<{ code: string }>().code, 'IMPORT_TARGET_STEP_RECIPE_REQUIRED');
+
+  const missingKey: string = randomUUID();
+  const missing: LightMyRequestResponse = await submit({
+    ...input,
+    json: input.json.replace(reference.targetStep.stepKey, missingKey),
+  });
+  assert.equal(missing.statusCode, 409, missing.body);
+  assert.equal(missing.json<{ code: string }>().code, 'IMPORT_TARGET_STEP_MISSING');
+
+  const appended: LightMyRequestResponse = await submit(input);
+  assert.equal(appended.statusCode, 200, appended.body);
+  const reused: QueryResult<{ step_key: string; member_count: number }> = await database.pool.query(
+    `SELECT step.step_key, count(membership.variant_id)::integer AS member_count
+     FROM recipe
+     INNER JOIN recipe_step AS step ON step.recipe_revision_id = recipe.draft_revision_id
+     INNER JOIN recipe_variant_step_override AS membership ON membership.step_id = step.id
+     WHERE recipe.public_id = $1 GROUP BY step.id ORDER BY step.sort_order`,
+    [recipePublicId],
+  );
+  assert.equal(reused.rows.length, 4);
+  assert.deepEqual(
+    reused.rows.filter((row): boolean => row.member_count === 2),
+    [{ step_key: reference.targetStep.stepKey, member_count: 2 }],
+  );
 });

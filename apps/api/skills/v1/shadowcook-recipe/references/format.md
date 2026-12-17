@@ -184,6 +184,36 @@ one recipe step. Each list follows the recipe's global step order, with no dupli
 keys. There is no implicit inclusion, exclusion or inherited base variant.
 Every step belongs to at least one variant. Shared steps are stored once.
 
+### Existing steps in a variant import
+
+Declare a referenced step in the same `recipe.steps` array as authored steps.
+Give it a document-local `key` and list that key in
+`recipe.variants[].includedStepKeys`.
+
+```json
+{
+  "key": "prepare-base",
+  "targetStep": {
+    "recipePublicId": "e3bd70b2-9948-4c4f-ab37-b43b45643f95",
+    "stepKey": "a24214ed-6ad2-4927-b387-eab834d5a1aa"
+  }
+}
+```
+
+Use the target recipe's public ID and the stable `step_key` found in the AI
+reader's recipe, draft or revision response. The step row's `public_id` identifies that
+particular revision row. Leave `instruction` and `entries` absent on a
+reference. Shadowcook reads them from the current target draft, or from the
+published revision when creating a draft. Referenced steps need no catalogue
+mappings. Use each referenced step key once in the document and share that
+declaration across variant lists when needed.
+
+Documents with `targetStep` references require **Add a variant to an existing
+recipe** and must point to a single target recipe. Keep the referenced steps in
+their target order. The import rejects a missing step key, including a step that
+was removed from the current draft. Author a full step object whenever the
+new variant needs different instructions or entries.
+
 ## Recipe references
 
 In an instruction, `{recipe:sauce}` refers to the document's `recipeReferences`
@@ -269,9 +299,11 @@ corresponding ingredient or unit creation permission.
   corresponding `variant:create`, `variant:update` or `variant:delete` permissions.
 - **Add a variant to an existing recipe** requires `recipe:update` and
   `variant:create`. The user selects the target recipe and one source variant.
-  Shadowcook appends the selected variant's steps with explicit membership in the
-  new non-default variant. Include all steps that variant needs. The target's
-  existing variants and step memberships are preserved. The new variant's slug
+  Include all steps that variant needs. Shadowcook links the new non-default
+  variant to existing steps using explicit `targetStep` references or matching
+  instructions and ordered entries after catalogue mapping. New or changed steps are inserted in the selected variant's
+  order. The target's existing variants keep their memberships and step order.
+  The import rejects conflicting order between shared steps. The new variant's slug
   must be unique within the target recipe.
 
 Updating or adding a variant keeps the target recipe's URL and published revision.

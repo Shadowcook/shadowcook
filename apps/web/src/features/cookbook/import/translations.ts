@@ -31,6 +31,8 @@ export interface RecipeImportTranslation {
     target: string;
     choose: string;
     sourceVariant: string;
+    referencedStep: string;
+    referencedRecipeHint: string;
     updateHint: string;
     variantHint: string;
   };
@@ -113,10 +115,12 @@ export const recipeImportEnglish: RecipeImportTranslation = {
     target: 'Target recipe',
     choose: 'Choose a recipe…',
     sourceVariant: 'Variant to import',
+    referencedStep: 'Existing step ({key})',
+    referencedRecipeHint: 'This file references existing steps and adds a variant to their recipe.',
     updateHint:
       'Finishing replaces the target draft’s title, summary, categories, steps and variants. The published version stays available until you publish the draft.',
     variantHint:
-      'Finishing adds the selected variant and its steps to the target draft. Choose a URL name that is unique within the target recipe.',
+      'The selected variant reuses matching steps from the target draft. Choose a URL name that is unique within the target recipe.',
   },
   title: 'Import recipe',
   description:
@@ -176,6 +180,12 @@ export const recipeImportEnglish: RecipeImportTranslation = {
       'Choose a match or a new entry for every ingredient and unit, and enter a recipe title and valid, unique recipe and variant URL names.',
     IMPORT_VARIANT_PERMISSION_REQUIRED:
       'You need permission to create, edit or remove the affected recipe variants.',
+    IMPORT_TARGET_STEP_RECIPE_REQUIRED:
+      'Step references can only be used to add a variant to the referenced recipe.',
+    IMPORT_TARGET_STEP_MISSING:
+      'A referenced step is missing from the target draft. Update the import file and try again.',
+    IMPORT_STEP_ORDER_CONFLICT:
+      'The shared steps appear in a different order in the target recipe. Put these steps in the target recipe’s order and import the file again.',
     IMPORT_VARIANT_SLUG_CONFLICT: 'This variant URL name already exists in the target recipe.',
     RECIPE_NOT_FOUND: 'The selected recipe is no longer available.',
     INVALID_RECIPE_DOCUMENT: 'The recipe JSON is invalid. Review the details below.',
@@ -242,10 +252,13 @@ export const recipeImportGerman: RecipeImportTranslation = {
     target: 'Zielrezept',
     choose: 'Rezept auswählen…',
     sourceVariant: 'Zu importierende Variante',
+    referencedStep: 'Vorhandener Schritt ({key})',
+    referencedRecipeHint:
+      'Diese Datei verweist auf vorhandene Schritte und fügt ihrem Rezept eine Variante hinzu.',
     updateHint:
       'Beim Fertigstellen werden Titel, Zusammenfassung, Kategorien, Schritte und Varianten des Zielentwurfs ersetzt. Die veröffentlichte Fassung bleibt bis zur Veröffentlichung des Entwurfs verfügbar.',
     variantHint:
-      'Beim Fertigstellen werden die ausgewählte Variante und ihre Schritte zum Zielentwurf hinzugefügt. Wähle einen URL-Namen, der im Zielrezept eindeutig ist.',
+      'Die ausgewählte Variante verwendet übereinstimmende Schritte aus dem Zielentwurf. Wähle einen URL-Namen, der im Zielrezept eindeutig ist.',
   },
   title: 'Rezept importieren',
   description:
@@ -306,6 +319,12 @@ export const recipeImportGerman: RecipeImportTranslation = {
       'Wähle für jede Zutat und Einheit einen bestehenden oder neuen Eintrag und gib einen Rezepttitel sowie gültige, eindeutige URL-Namen für das Rezept und seine Varianten ein.',
     IMPORT_VARIANT_PERMISSION_REQUIRED:
       'Dir fehlen Berechtigungen zum Anlegen, Bearbeiten oder Entfernen der betroffenen Rezeptvarianten.',
+    IMPORT_TARGET_STEP_RECIPE_REQUIRED:
+      'Schrittverweise können nur beim Hinzufügen einer Variante zum referenzierten Rezept verwendet werden.',
+    IMPORT_TARGET_STEP_MISSING:
+      'Ein referenzierter Schritt fehlt im Zielentwurf. Aktualisiere die Importdatei und versuche es erneut.',
+    IMPORT_STEP_ORDER_CONFLICT:
+      'Die gemeinsamen Schritte stehen im Zielrezept in einer anderen Reihenfolge. Übernimm die Reihenfolge aus dem Zielrezept und importiere die Datei erneut.',
     IMPORT_VARIANT_SLUG_CONFLICT: 'Dieser Varianten-URL-Name ist im Zielrezept bereits vergeben.',
     RECIPE_NOT_FOUND: 'Das ausgewählte Rezept ist nicht mehr verfügbar.',
     INVALID_RECIPE_DOCUMENT: 'Das Rezept-JSON ist ungültig. Prüfe die Hinweise unten.',

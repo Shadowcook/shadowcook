@@ -22,6 +22,7 @@ import type {
   ImportMode,
   ImportTarget,
   ImportStep,
+  ImportStepReference,
   ImportEntry,
   ImportSuggestions,
   ImportPreview,
@@ -51,10 +52,18 @@ interface Properties {
 
 export default function ImportReview(properties: Properties): JSX.Element {
   const { preview, text }: Properties = properties;
-  const [mode, setMode] = useState<ImportMode>(
-    preview.permissions.canCreateRecipe ? 'CREATE' : 'UPDATE',
+  const reference: ImportStepReference | undefined = preview.document.recipe.steps.find(
+    (step: ImportStep | ImportStepReference): step is ImportStepReference => 'targetStep' in step,
   );
-  const [targetId, setTargetId] = useState<string>('');
+  const referencedRecipeId: string | undefined = reference?.targetStep.recipePublicId.toLowerCase();
+  const [mode, setMode] = useState<ImportMode>(
+    referencedRecipeId !== undefined
+      ? 'ADD_VARIANT'
+      : preview.permissions.canCreateRecipe
+        ? 'CREATE'
+        : 'UPDATE',
+  );
+  const [targetId, setTargetId] = useState<string>(referencedRecipeId ?? '');
   const [sourceKey, setSourceKey] = useState<string>(
     preview.document.recipe.variants.find((variant: ImportVariant): boolean => variant.isDefault)!
       .key,
@@ -94,9 +103,11 @@ export default function ImportReview(properties: Properties): JSX.Element {
     (variant: ImportVariantDetails): boolean => !addingVariant || variant.key === sourceKey,
   );
   const variantsAllowed: boolean =
-    preview.permissions.canCreateVariants ||
-    mode === 'UPDATE' ||
-    (mode === 'CREATE' && variants.length === 1);
+    mode === 'ADD_VARIANT'
+      ? preview.permissions.canUpdateRecipe && preview.permissions.canCreateVariants
+      : mode === 'UPDATE' || preview.permissions.canCreateVariants || variants.length === 1;
+  const targetAvailable: boolean =
+    mode === 'CREATE' || preview.recipes.some((recipe): boolean => recipe.publicId === targetId);
   const document: ImportDocument = recipeWithVariantDetails(
     preview.document,
     editedVariants,
@@ -107,15 +118,16 @@ export default function ImportReview(properties: Properties): JSX.Element {
       (candidate: ImportVariant): boolean => candidate.key === sourceKey,
     )!;
     const stepKeys: Set<string> = new Set(variant.includedStepKeys);
-    document.recipe.steps = document.recipe.steps.filter((step: ImportStep): boolean =>
-      stepKeys.has(step.key),
+    document.recipe.steps = document.recipe.steps.filter(
+      (step: ImportStep | ImportStepReference): boolean => stepKeys.has(step.key),
     );
     document.recipe.variants = [{ ...variant, isDefault: true, isVisible: true }];
   } else {
     document.recipe.title = title.trim();
   }
   const entries: ImportEntry[] = document.recipe.steps.flatMap(
-    (step: ImportStep): ImportEntry[] => step.entries,
+    (step: ImportStep | ImportStepReference): ImportEntry[] =>
+      'targetStep' in step ? [] : step.entries,
   );
   const ingredientKeys: Set<string | undefined> = new Set(
     entries.map((entry: ImportEntry): string | undefined => entry.ingredientKey),
@@ -165,7 +177,7 @@ export default function ImportReview(properties: Properties): JSX.Element {
       return;
     }
     if (
-      (mode !== 'CREATE' && targetId.length === 0) ||
+      !targetAvailable ||
       (!addingVariant && (title.trim().length === 0 || title.length > 240)) ||
       editedVariants.some(
         (variant: ImportVariantDetails): boolean =>
@@ -232,6 +244,7 @@ export default function ImportReview(properties: Properties): JSX.Element {
               text={text.recipeImport}
               mode={mode}
               targetId={targetId}
+              referencedRecipeId={referencedRecipeId}
               sourceKey={sourceKey}
               onMode={setMode}
               onTarget={setTargetId}

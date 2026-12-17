@@ -22,6 +22,8 @@ export class ImportConflict extends Error {
       | 'INVALID_RECIPE_CATEGORY'
       | 'RECIPE_NOT_FOUND'
       | 'IMPORT_VARIANT_SLUG_CONFLICT'
+      | 'IMPORT_STEP_ORDER_CONFLICT'
+      | 'IMPORT_TARGET_STEP_MISSING'
       | 'IMPORT_VARIANT_PERMISSION_REQUIRED',
   ) {
     super(code);

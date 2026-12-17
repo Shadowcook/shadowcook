@@ -50,6 +50,11 @@ export interface PortableStep {
   entries: PortableEntry[];
 }
 
+export interface PortableStepReference {
+  key: string;
+  targetStep: { recipePublicId: string; stepKey: string };
+}
+
 export interface PortableVariant {
   metadata?: Partial<RecipeContentMetadata>;
   diet?: RecipeDiet | null;
@@ -79,7 +84,7 @@ export interface PortableRecipe {
     revisionPublicId?: string;
     lineagePublicId?: string;
   };
-  steps: PortableStep[];
+  steps: (PortableStep | PortableStepReference)[];
   variants: PortableVariant[];
 }
 

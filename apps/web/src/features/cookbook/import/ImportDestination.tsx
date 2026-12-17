@@ -7,6 +7,7 @@ interface Properties {
   text: RecipeImportTranslation;
   mode: ImportMode;
   targetId: string;
+  referencedRecipeId?: string;
   sourceKey: string;
   onMode: (mode: ImportMode) => void;
   onTarget: (targetId: string) => void;
@@ -18,7 +19,9 @@ export default function ImportDestination(properties: Properties): JSX.Element {
   const variants: ImportVariant[] = preview.document.recipe.variants;
   return (
     <>
-      {preview.permissions.canUpdateRecipe ? (
+      {properties.referencedRecipeId !== undefined ? (
+        <p>{text.destination.referencedRecipeHint}</p>
+      ) : preview.permissions.canUpdateRecipe ? (
         <label>
           {text.destination.label}
           <select
@@ -43,6 +46,7 @@ export default function ImportDestination(properties: Properties): JSX.Element {
             {text.destination.target}
             <select
               required
+              disabled={properties.referencedRecipeId !== undefined}
               value={properties.targetId}
               onChange={(event: ChangeEvent<HTMLSelectElement>): void =>
                 properties.onTarget(event.currentTarget.value)
@@ -51,13 +55,28 @@ export default function ImportDestination(properties: Properties): JSX.Element {
               <option value="" disabled>
                 {text.destination.choose}
               </option>
-              {preview.recipes.map((recipe: ImportRecipeOption): JSX.Element => (
-                <option key={recipe.publicId} value={recipe.publicId}>
-                  {recipe.title} (/{recipe.slug})
-                </option>
-              ))}
+              {preview.recipes
+                .filter(
+                  (recipe: ImportRecipeOption): boolean =>
+                    properties.referencedRecipeId === undefined ||
+                    recipe.publicId === properties.referencedRecipeId,
+                )
+                .map((recipe: ImportRecipeOption): JSX.Element => (
+                  <option key={recipe.publicId} value={recipe.publicId}>
+                    {recipe.title} (/{recipe.slug})
+                  </option>
+                ))}
             </select>
           </label>
+          {properties.referencedRecipeId !== undefined &&
+          !preview.recipes.some(
+            (recipe: ImportRecipeOption): boolean =>
+              recipe.publicId === properties.referencedRecipeId,
+          ) ? (
+            <p className="message" role="alert">
+              {text.errors.RECIPE_NOT_FOUND}
+            </p>
+          ) : null}
           <p className="hint">
             {mode === 'UPDATE' ? text.destination.updateHint : text.destination.variantHint}
           </p>

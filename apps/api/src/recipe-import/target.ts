@@ -54,7 +54,7 @@ export async function prepareTargetDraft(
   target: ImportTarget,
   document: PortableRecipeDocument,
   permissions: readonly string[],
-): Promise<{ revisionId: string; stepOffset: number; variantKeys: Map<string, string> }> {
+): Promise<{ revisionId: string; variantKeys: Map<string, string> }> {
   const revisionId: string = (await ensureDraft(
     client,
     tenantId,
@@ -74,11 +74,7 @@ export async function prepareTargetDraft(
   if (target.mode === 'ADD_VARIANT') {
     if (variantKeys.has(document.recipe.variants[0]!.slug))
       throw new ImportConflict('IMPORT_VARIANT_SLUG_CONFLICT');
-    const order: QueryResult<{ next_order: number }> = await client.query<{ next_order: number }>(
-      'SELECT COALESCE(max(sort_order) + 1, 0) AS next_order FROM recipe_step WHERE recipe_revision_id = $1',
-      [revisionId],
-    );
-    return { revisionId, stepOffset: order.rows[0]!.next_order, variantKeys };
+    return { revisionId, variantKeys };
   }
 
   const importedSlugs: Set<string> = new Set(
@@ -106,5 +102,5 @@ export async function prepareTargetDraft(
     document.recipe.title,
     document.recipe.summary ?? null,
   ]);
-  return { revisionId, stepOffset: 0, variantKeys };
+  return { revisionId, variantKeys };
 }

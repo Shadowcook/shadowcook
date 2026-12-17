@@ -153,13 +153,21 @@ their request at `/{tenantSlug}/manage/recipes/import`:
   existing URL slug when it should retain its identity.
 - **Add a variant to an existing recipe** adds one selected source variant. Include
   every step the variant needs, including steps shared with other preparations.
-  Give the variant a URL slug that is unique within the target recipe. For a document
-  containing only the new variant, set it as the visible default to satisfy the
+  Prefer an explicit `targetStep` reference for each unchanged existing step
+  when you know its stable `step_key` and the target recipe's public ID. Get the
+  step key from the AI reader's recipe, draft or revision response when available.
+  Declare a document-local `key` for the reference and list it in the variant's
+  `includedStepKeys`. See [the format guide](references/format.md) for the shape.
+  Keep referenced steps in their target order. Author full step objects for new or
+  changed steps. When a stable key is unavailable, you may copy an unchanged
+  step verbatim and use the same local catalogue assignments during import.
+  Choose a URL slug unique within the target recipe. For a document containing
+  only the new variant, set it as the visible default to satisfy the
   portable format. Shadowcook adds it as a non-default variant and keeps the
   target recipe's existing variants and their steps.
 
-The user selects the target recipe in the wizard and reviews the ingredient and
-unit assignments before finishing. The published recipe stays available until the
+The wizard selects the target automatically for explicit step references. The user
+reviews the target and ingredient and unit assignments before finishing. The published recipe stays available until the
 user publishes the draft. See [the format guide](references/format.md) for the
 import workflow and permissions. Return the file for the user to import.
 AI-sharing contexts remain read-only.

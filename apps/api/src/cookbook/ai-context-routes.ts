@@ -399,7 +399,7 @@ async function recipeForGrant(
     [recipe.revision_id],
   );
   const steps = await pool.query(
-    `SELECT recipe_step.id AS public_id, recipe_step.sort_order, recipe_step.instruction
+    `SELECT recipe_step.id AS public_id, recipe_step.step_key, recipe_step.sort_order, recipe_step.instruction
      FROM recipe_step INNER JOIN recipe_variant_step_override membership ON membership.step_id = recipe_step.id
      INNER JOIN recipe_variant variant ON variant.id = membership.variant_id
      WHERE recipe_step.recipe_revision_id = $1 AND variant.is_default AND membership.state = 'INCLUDE'

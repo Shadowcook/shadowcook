@@ -27,6 +27,7 @@ import type {
   ImportPermissions,
   MatchCandidate,
   PortableRecipeDocument,
+  PortableStepReference,
   PortableIngredient,
   PortableUnit,
 } from './types.js';
@@ -286,6 +287,20 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
             code: 'INVALID_RECIPE_IMPORT',
             error: 'The selected variant does not exist in the recipe document.',
           });
+        const referencedStep: PortableStepReference | undefined =
+          validation.document.recipe.steps.find(
+            (step): step is PortableStepReference => 'targetStep' in step,
+          );
+        if (
+          referencedStep !== undefined &&
+          (input.target?.mode !== 'ADD_VARIANT' ||
+            referencedStep.targetStep.recipePublicId.toLowerCase() !==
+              input.target.recipePublicId.toLowerCase())
+        )
+          return reply.code(400).send({
+            code: 'IMPORT_TARGET_STEP_RECIPE_REQUIRED',
+            error: 'Step references require adding a variant to the referenced recipe.',
+          });
         if (
           !access.permissions.canCreateVariants &&
           (input.target?.mode === 'ADD_VARIANT' ||
@@ -338,7 +353,11 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
               .send({
                 code: error.code,
                 error:
-                  'The import selections could not be applied. Review the catalogue mappings and categories.',
+                  error.code === 'IMPORT_STEP_ORDER_CONFLICT'
+                    ? 'The imported shared steps are in a different order than in the target recipe.'
+                    : error.code === 'IMPORT_TARGET_STEP_MISSING'
+                      ? 'A referenced step is missing from the current target recipe draft.'
+                      : 'The import selections could not be applied. Review the catalogue mappings and categories.',
               });
           const code: string | undefined = (error as { code?: string }).code;
           if (code === '23505')

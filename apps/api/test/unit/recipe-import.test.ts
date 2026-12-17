@@ -9,16 +9,24 @@ import {
   unitSuggestions,
   type IngredientCandidate,
 } from '../../src/recipe-import/matching.js';
-import type { MatchCandidate, PortableRecipeDocument } from '../../src/recipe-import/types.js';
+import type {
+  MatchCandidate,
+  PortableRecipeDocument,
+  PortableStep,
+} from '../../src/recipe-import/types.js';
 import { parseImportInput } from '../../src/recipe-import/requests.js';
 
-function example(): PortableRecipeDocument {
+type AuthoredDocument = Omit<PortableRecipeDocument, 'recipe'> & {
+  recipe: Omit<PortableRecipeDocument['recipe'], 'steps'> & { steps: PortableStep[] };
+};
+
+function example(): AuthoredDocument {
   return JSON.parse(
     readFileSync(
       new URL('../../skills/v1/shadowcook-recipe/examples/variants.json', import.meta.url),
       'utf8',
     ),
-  ) as PortableRecipeDocument;
+  ) as AuthoredDocument;
 }
 
 test('portable recipe validation checks structure, identity references and strict JSON parsing', (): void => {
@@ -43,34 +51,34 @@ test('portable recipe validation checks structure, identity references and stric
   ])
     assert.equal(validatePortableRecipe(json).document, null, json);
   for (const mutate of [
-    (document: PortableRecipeDocument): void => {
+    (document: AuthoredDocument): void => {
       document.recipe.variants[1]!.isDefault = true;
     },
-    (document: PortableRecipeDocument): void => {
+    (document: AuthoredDocument): void => {
       document.recipe.variants[0]!.includedStepKeys = ['missing'];
     },
-    (document: PortableRecipeDocument): void => {
+    (document: AuthoredDocument): void => {
       document.recipe.steps[0]!.entries[0]!.ingredientKey = 'missing';
     },
-    (document: PortableRecipeDocument): void => {
+    (document: AuthoredDocument): void => {
       document.recipe.steps[0]!.entries[0]!.alias = 'unknown';
     },
-    (document: PortableRecipeDocument): void => {
+    (document: AuthoredDocument): void => {
       document.recipe.steps[0]!.entries[0]!.unitKey = 'missing';
     },
-    (document: PortableRecipeDocument): void => {
+    (document: AuthoredDocument): void => {
       document.recipe.metadata!.activeMinutes = 31;
     },
-    (document: PortableRecipeDocument): void => {
+    (document: AuthoredDocument): void => {
       document.recipe.steps[0]!.instruction = 'See {recipe:unknown}.';
     },
-    (document: PortableRecipeDocument): void => {
+    (document: AuthoredDocument): void => {
       document.recipeReferences = [
         { key: 'sauce', title: 'Sauce', url: 'https://example.test/sauce?access_token=secret' },
       ];
     },
   ]) {
-    const document: PortableRecipeDocument = example();
+    const document: AuthoredDocument = example();
     mutate(document);
     assert.equal(validatePortableRecipe(JSON.stringify(document)).document, null);
   }
@@ -152,7 +160,7 @@ test('import requests cannot smuggle catalogue writes into existing selections',
 });
 
 test('portable variants validate their own preparation metadata', (): void => {
-  const document: PortableRecipeDocument = example();
+  const document: AuthoredDocument = example();
   document.recipe.variants[0]!.diet = 'VEGAN';
   document.recipe.variants[0]!.metadata = { totalMinutes: 15, activeMinutes: 10, servings: 2 };
   document.recipe.variants[1]!.diet = null;

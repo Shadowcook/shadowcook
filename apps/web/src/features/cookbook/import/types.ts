@@ -37,6 +37,11 @@ export interface ImportStep {
   entries: ImportEntry[];
 }
 
+export interface ImportStepReference {
+  key: string;
+  targetStep: { recipePublicId: string; stepKey: string };
+}
+
 export interface ImportVariant {
   metadata?: Partial<RecipeContentMetadata>;
   diet?: RecipeDiet | null;
@@ -61,7 +66,7 @@ export interface ImportDocument {
     metadata?: Partial<RecipeContentMetadata>;
     diet?: RecipeDiet | null;
     provenance?: { source: { instanceUrl: string } };
-    steps: ImportStep[];
+    steps: (ImportStep | ImportStepReference)[];
     variants: ImportVariant[];
   };
 }

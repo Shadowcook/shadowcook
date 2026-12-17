@@ -6,16 +6,10 @@ import {
   saveRecipeFacts,
   type RecipeFactsInput,
 } from '../cookbook/recipe-facts.js';
-import { normalizedName } from './matching.js';
+import { persistImportSteps } from './persist-steps.js';
 import { ImportConflict, type ResolvedMappings } from './resolve-mappings.js';
-import type {
-  ImportInput,
-  PortableIngredient,
-  PortableRecipeDocument,
-  PortableRecipeReference,
-} from './types.js';
+import type { ImportInput, PortableRecipeDocument } from './types.js';
 import { prepareTargetDraft, type TargetRecipe } from './target.js';
-import type { LocalEntity } from './catalogue.js';
 
 export async function persistImportedRecipe(
   client: PoolClient,
@@ -44,7 +38,7 @@ export async function persistImportedRecipe(
         [tenantId, document.recipe.provenance?.lineagePublicId ?? randomUUID(), input.slug],
       )
     ).rows[0]!;
-  const draft: { revisionId: string; stepOffset: number; variantKeys: Map<string, string> } =
+  const draft: { revisionId: string; variantKeys: Map<string, string> } =
     input.target === undefined
       ? await createImportDraft(client, recipe.id, principalId, document)
       : await prepareTargetDraft(
@@ -55,74 +49,19 @@ export async function persistImportedRecipe(
           document,
           permissions,
         );
-  const { revisionId, stepOffset, variantKeys }: typeof draft = draft;
+  const { revisionId, variantKeys }: typeof draft = draft;
   for (const category of categories.rows)
     await client.query(
       'INSERT INTO recipe_revision_category (recipe_revision_id, category_id) VALUES ($1, $2)',
       [revisionId, category.id],
     );
-  const stepIds: Map<string, string> = new Map();
-  const references: Map<string, PortableRecipeReference> = new Map(
-    (document.recipeReferences ?? []).map(
-      (reference: PortableRecipeReference): [string, PortableRecipeReference] => [
-        reference.key,
-        reference,
-      ],
-    ),
+  const stepIds: Map<string, string> = await persistImportSteps(
+    client,
+    revisionId,
+    document,
+    mappings,
+    input.target?.mode === 'ADD_VARIANT',
   );
-  const sourceIngredients: Map<string, PortableIngredient> = new Map(
-    document.ingredients.map((ingredient: PortableIngredient): [string, PortableIngredient] => [
-      ingredient.key,
-      ingredient,
-    ]),
-  );
-  for (const [order, step] of document.recipe.steps.entries()) {
-    const instruction: string = step.instruction.replace(
-      /\{recipe:([^}]+)\}/g,
-      (_token: string, key: string): string => {
-        const reference: PortableRecipeReference = references.get(key)!;
-        return `${reference.title} (${reference.url})`;
-      },
-    );
-    const inserted: QueryResult<{ id: string }> = await client.query(
-      'INSERT INTO recipe_step (recipe_revision_id, step_key, sort_order, instruction) VALUES ($1, gen_random_uuid(), $2, $3) RETURNING id',
-      [revisionId, stepOffset + order, instruction],
-    );
-    const stepId: string = inserted.rows[0]!.id;
-    stepIds.set(step.key, stepId);
-    for (const [entryOrder, entry] of step.entries.entries()) {
-      const ingredient: LocalEntity | undefined =
-        entry.ingredientKey === undefined
-          ? undefined
-          : mappings.ingredients.get(entry.ingredientKey);
-      const desiredName: string | undefined =
-        entry.alias ??
-        (entry.ingredientKey === undefined
-          ? undefined
-          : sourceIngredients.get(entry.ingredientKey)!.name);
-      const alias: { id: string; name: string } | undefined = ingredient?.aliases?.find(
-        (item): boolean => normalizedName(item.name) === normalizedName(desiredName ?? ''),
-      );
-      await client.query(
-        `INSERT INTO ingredient_usage (recipe_step_id, usage_key, ingredient_id, ingredient_alias_id, text_override, special_kind, unit_id, amount, amount_max, amount_text, is_optional, note, sort_order)
-         VALUES ($1, gen_random_uuid(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-        [
-          stepId,
-          ingredient?.id ?? null,
-          alias?.id ?? null,
-          entry.text ?? null,
-          entry.specialKind ?? null,
-          entry.unitKey === undefined ? null : mappings.units.get(entry.unitKey)!.id,
-          entry.amount ?? null,
-          entry.amountMax ?? null,
-          entry.amountText?.trim() ?? null,
-          entry.isOptional ?? false,
-          entry.note ?? null,
-          entryOrder,
-        ],
-      );
-    }
-  }
   for (const variant of document.recipe.variants) {
     const inserted: QueryResult<{ id: string }> = await client.query(
       `INSERT INTO recipe_variant (recipe_revision_id, variant_key, name, slug, is_default, is_visible)
@@ -199,7 +138,7 @@ async function createImportDraft(
   recipeId: string,
   principalId: string,
   document: PortableRecipeDocument,
-): Promise<{ revisionId: string; stepOffset: number; variantKeys: Map<string, string> }> {
+): Promise<{ revisionId: string; variantKeys: Map<string, string> }> {
   const revision: QueryResult<{ id: string }> = await client.query<{ id: string }>(
     `INSERT INTO recipe_revision (recipe_id, revision_no, status, title, summary, created_by_principal_id)
      VALUES ($1, 1, 'DRAFT', $2, $3, $4) RETURNING id`,
@@ -207,5 +146,5 @@ async function createImportDraft(
   );
   const revisionId: string = revision.rows[0]!.id;
   await recordRecipeContributor(client, revisionId, principalId);
-  return { revisionId, stepOffset: 0, variantKeys: new Map<string, string>() };
+  return { revisionId, variantKeys: new Map<string, string>() };
 }

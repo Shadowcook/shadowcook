@@ -2063,8 +2063,12 @@ paths:
         UPDATE replaces the draft title, summary, categories, steps and variants. Variant
         keys are retained for matching slugs, and variant:create, variant:update and
         variant:delete apply to the corresponding changes. ADD_VARIANT requires
-        variant:create and appends the selected source variant as a non-default variant
-        with its own steps, preserving the existing steps and variants. Existing
+        variant:create and adds the selected source variant as a non-default variant.
+        It resolves targetStep references by stable step key in the selected recipe draft. Documents
+        with targetStep references require ADD_VARIANT and must identify that same recipe.
+        Referenced steps use their existing catalogue assignments. It also reuses authored
+        steps with matching instructions and ordered entries after catalogue mapping. New steps are inserted in the imported order. Existing variants keep
+        their memberships and step order. Existing
         recipe IDs, slugs and published revisions are retained. File contents and
         pasted JSON are submitted as the same json string. The document is validated
         against the bundled v1 schema and semantic rules without fetching its $schema
@@ -2136,7 +2140,8 @@ paths:
                   slug:
                     type: string
         '400':
-          description: INVALID_RECIPE_IMPORT or INVALID_RECIPE_DOCUMENT. Document failures
+          description:
+            INVALID_RECIPE_IMPORT, INVALID_RECIPE_DOCUMENT or IMPORT_TARGET_STEP_RECIPE_REQUIRED. Document failures
             include stable issue codes and JSON paths.
           headers:
             Cache-Control:
@@ -2223,7 +2228,7 @@ paths:
                 }
         '409':
           description: IMPORT_MAPPING_INVALID, IMPORT_UNIT_MISMATCH, IMPORT_CATALOGUE_CONFLICT,
-            INVALID_RECIPE_CATEGORY, IMPORT_VARIANT_SLUG_CONFLICT or RECIPE_IMPORT_CONFLICT. No recipe or catalogue
+            INVALID_RECIPE_CATEGORY, IMPORT_VARIANT_SLUG_CONFLICT, IMPORT_STEP_ORDER_CONFLICT, IMPORT_TARGET_STEP_MISSING or RECIPE_IMPORT_CONFLICT. No recipe or catalogue
             changes are committed.
           headers:
             Cache-Control:
@@ -10414,7 +10419,8 @@ components:
           maxItems: 200
       description:
         Supply exactly one mapping for every ingredient/unit used by the imported steps. ADD_VARIANT
-        uses only the selected variant’s steps. Unused catalogue
+        uses only the selected variant’s authored steps. Referenced steps retain existing
+        catalogue assignments. Unused catalogue
         declarations are ignored. Source public IDs are not local mapping targets.
     RecipeImportPreview:
       type: object
@@ -10719,9 +10725,15 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [public_id, sort_order, instruction, ingredients]
+            required: [public_id, step_key, sort_order, instruction, ingredients]
             properties:
               public_id: { type: string, format: uuid }
+              step_key:
+                {
+                  type: string,
+                  format: uuid,
+                  description: Stable step key across recipe revisions.,
+                }
               sort_order: { type: integer }
               instruction: { type: string, description: Authored Markdown source. }
               ingredients:

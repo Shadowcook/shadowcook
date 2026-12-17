@@ -51,6 +51,22 @@ class RecipeValidatorTests(unittest.TestCase):
         document["recipe"]["steps"][0]["instruction"] += " Serve with {recipe:sauce}."
         self.assertEqual(validator.validate(document, schema), [])
 
+    def test_explicit_target_step_reference(self) -> None:
+        document: dict = self.example()
+        reference: dict = {
+            "key": "prepare",
+            "targetStep": {
+                "recipePublicId": "e3bd70b2-9948-4c4f-ab37-b43b45643f95",
+                "stepKey": "a24214ed-6ad2-4927-b387-eab834d5a1aa",
+            },
+        }
+        document["recipe"]["steps"] = [reference]
+        self.assertEqual(validator.validate(document, schema), [])
+
+        document["recipe"]["steps"].append({**reference, "key": "repeat"})
+        document["recipe"]["variants"][0]["includedStepKeys"].append("repeat")
+        self.assertIn("A target step may only be declared once.", validator.validate(document, schema))
+
     def test_ambiguous_or_broken_documents_are_rejected(self) -> None:
         base: dict = self.example("variants")
         entry: tuple[str | int, ...] = ("recipe", "steps", 0, "entries", 0)
