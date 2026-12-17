@@ -26,6 +26,7 @@ import type {
   ImportEntry,
   ImportSuggestions,
   ImportPreview,
+  ImportRecipeOption,
   ImportReviewSubmission,
   ImportVariant,
   ImportVariantDetails,
@@ -63,7 +64,13 @@ export default function ImportReview(properties: Properties): JSX.Element {
         ? 'CREATE'
         : 'UPDATE',
   );
-  const [targetId, setTargetId] = useState<string>(referencedRecipeId ?? '');
+  const [selectedTarget, setSelectedTarget] = useState<ImportRecipeOption | null>(null);
+  const targetRecipe: ImportRecipeOption | null =
+    referencedRecipeId === undefined
+      ? selectedTarget
+      : (preview.recipes.find(
+          (recipe: ImportRecipeOption): boolean => recipe.publicId === referencedRecipeId,
+        ) ?? null);
   const [sourceKey, setSourceKey] = useState<string>(
     preview.document.recipe.variants.find((variant: ImportVariant): boolean => variant.isDefault)!
       .key,
@@ -106,8 +113,8 @@ export default function ImportReview(properties: Properties): JSX.Element {
     mode === 'ADD_VARIANT'
       ? preview.permissions.canUpdateRecipe && preview.permissions.canCreateVariants
       : mode === 'UPDATE' || preview.permissions.canCreateVariants || variants.length === 1;
-  const targetAvailable: boolean =
-    mode === 'CREATE' || preview.recipes.some((recipe): boolean => recipe.publicId === targetId);
+  const targetId: string | undefined = targetRecipe?.publicId;
+  const targetAvailable: boolean = mode === 'CREATE' || targetId !== undefined;
   const document: ImportDocument = recipeWithVariantDetails(
     preview.document,
     editedVariants,
@@ -217,8 +224,8 @@ export default function ImportReview(properties: Properties): JSX.Element {
       mode === 'CREATE'
         ? undefined
         : mode === 'UPDATE'
-          ? { mode, recipePublicId: targetId }
-          : { mode, recipePublicId: targetId, variantKey: sourceKey };
+          ? { mode, recipePublicId: targetId! }
+          : { mode, recipePublicId: targetId!, variantKey: sourceKey };
     await properties.onSubmit({
       document,
       target,
@@ -243,11 +250,13 @@ export default function ImportReview(properties: Properties): JSX.Element {
               preview={preview}
               text={text.recipeImport}
               mode={mode}
-              targetId={targetId}
+              target={targetRecipe}
+              tenantSlug={properties.tenantSlug}
+              title={title}
               referencedRecipeId={referencedRecipeId}
               sourceKey={sourceKey}
               onMode={setMode}
-              onTarget={setTargetId}
+              onTarget={setSelectedTarget}
               onSource={setSourceKey}
             />
             <ImportRecipeDetails

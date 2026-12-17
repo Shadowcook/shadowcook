@@ -717,6 +717,20 @@ test('links the explicitly referenced step by stable key across revisions withou
     ingredients: [],
     units: [],
   };
+  const preview: LightMyRequestResponse = await api.inject({
+    method: 'POST',
+    url: `/cookbook/tenants/${tenant.slug}/recipe-imports/preview`,
+    headers: { cookie },
+    payload: { json: input.json },
+  });
+  assert.equal(preview.statusCode, 200, preview.body);
+  assert.deepEqual(
+    preview
+      .json<{ recipes: { publicId: string }[] }>()
+      .recipes.map((recipe): string => recipe.publicId),
+    [recipePublicId],
+  );
+
   const wrongRecipe: LightMyRequestResponse = await submit({
     ...input,
     target: { mode: 'ADD_VARIANT', recipePublicId: randomUUID(), variantKey: 'default' },
@@ -747,4 +761,70 @@ test('links the explicitly referenced step by stable key across revisions withou
     reused.rows.filter((row): boolean => row.member_count === 2),
     [{ step_key: reference.targetStep.stepKey, member_count: 2 }],
   );
+});
+
+test('target suggestions are ranked and capped, and search is cookbook scoped and permission gated', async (): Promise<void> => {
+  const title: string = 'Käsekuchen';
+  const base: AuthoredDocument = example();
+  base.recipe.steps[0]!.entries = [];
+  base.recipe.title = title;
+  const exact: LightMyRequestResponse = await submit(payload(base, 'search-cheesecake'));
+  assert.equal(exact.statusCode, 201, exact.body);
+
+  for (let index: number = 0; index < 26; index += 1) {
+    base.recipe.title = `Käsekuchen mit Belag ${index}`;
+    const created: LightMyRequestResponse = await submit(payload(base, `search-topping-${index}`));
+    assert.equal(created.statusCode, 201, created.body);
+  }
+
+  base.recipe.title = 'Käsekuchen aus fremdem Kochbuch';
+  const foreign: LightMyRequestResponse = await api.inject({
+    method: 'POST',
+    url: `/cookbook/tenants/${foreignTenant.slug}/recipe-imports`,
+    headers: { cookie },
+    payload: { ...payload(base, 'foreign-cheesecake'), categoryPublicIds: [] },
+  });
+  assert.equal(foreign.statusCode, 201, foreign.body);
+  const targetPath: string = `/cookbook/tenants/${tenant.slug}/recipe-imports/targets`;
+  const suggestions: LightMyRequestResponse = await api.inject({
+    url: `${targetPath}?title=Kasekuchen`,
+    headers: { cookie },
+  });
+  assert.equal(suggestions.statusCode, 200, suggestions.body);
+  const ranked: { recipes: { title: string; slug: string }[] } = suggestions.json();
+  assert.equal(ranked.recipes.length, 10);
+  assert.equal(ranked.recipes[0]!.title, title);
+
+  const search: LightMyRequestResponse = await api.inject({
+    url: `${targetPath}?search=search-topping`,
+    headers: { cookie },
+  });
+  assert.equal(search.statusCode, 200, search.body);
+  const results: typeof ranked = search.json();
+  assert.equal(results.recipes.length, 25);
+  assert.ok(results.recipes.every((recipe): boolean => recipe.slug.startsWith('search-topping-')));
+
+  const otherCookbook: LightMyRequestResponse = await api.inject({
+    url: `${targetPath}?search=foreign-cheesecake`,
+    headers: { cookie },
+  });
+  assert.deepEqual(otherCookbook.json(), { recipes: [] });
+  assert.equal(
+    (
+      await api.inject({
+        url: `${targetPath}?title=Kasekuchen`,
+        headers: { cookie: restrictedCookie },
+      })
+    ).statusCode,
+    403,
+  );
+
+  const preview: LightMyRequestResponse = await api.inject({
+    method: 'POST',
+    url: `/cookbook/tenants/${tenant.slug}/recipe-imports/preview`,
+    headers: { cookie },
+    payload: { json: JSON.stringify(base) },
+  });
+  assert.equal(preview.statusCode, 200, preview.body);
+  assert.deepEqual(preview.json<typeof ranked>().recipes, []);
 });

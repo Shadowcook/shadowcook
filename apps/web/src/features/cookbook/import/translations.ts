@@ -29,7 +29,10 @@ export interface RecipeImportTranslation {
     update: string;
     addVariant: string;
     target: string;
-    choose: string;
+    searchPlaceholder: string;
+    searchFailed: string;
+    suggestions: string;
+    noSuggestions: string;
     sourceVariant: string;
     referencedStep: string;
     referencedRecipeHint: string;
@@ -113,7 +116,10 @@ export const recipeImportEnglish: RecipeImportTranslation = {
     update: 'Update an existing recipe',
     addVariant: 'Add a variant to an existing recipe',
     target: 'Target recipe',
-    choose: 'Choose a recipe…',
+    searchPlaceholder: 'Search by recipe title or URL name…',
+    searchFailed: 'Recipe search failed. Try opening the search again.',
+    suggestions: 'Suggested recipes',
+    noSuggestions: 'No suggestions for this title. Search for a recipe by name.',
     sourceVariant: 'Variant to import',
     referencedStep: 'Existing step ({key})',
     referencedRecipeHint: 'This file references existing steps and adds a variant to their recipe.',
@@ -250,7 +256,10 @@ export const recipeImportGerman: RecipeImportTranslation = {
     update: 'Bestehendes Rezept aktualisieren',
     addVariant: 'Variante zu einem bestehenden Rezept hinzufügen',
     target: 'Zielrezept',
-    choose: 'Rezept auswählen…',
+    searchPlaceholder: 'Nach Rezeptname oder URL-Namen suchen…',
+    searchFailed: 'Die Rezeptsuche ist fehlgeschlagen. Öffne die Suche erneut.',
+    suggestions: 'Vorgeschlagene Rezepte',
+    noSuggestions: 'Keine Vorschläge zu diesem Titel. Suche nach einem Rezeptnamen.',
     sourceVariant: 'Zu importierende Variante',
     referencedStep: 'Vorhandener Schritt ({key})',
     referencedRecipeHint:

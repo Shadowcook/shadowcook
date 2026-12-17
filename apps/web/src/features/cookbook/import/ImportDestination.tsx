@@ -1,3 +1,4 @@
+import ImportTargetSearch from './ImportTargetSearch';
 import type { ChangeEvent, JSX } from 'react';
 import type { RecipeImportTranslation } from './translations';
 import type { ImportMode, ImportPreview, ImportRecipeOption, ImportVariant } from './types';
@@ -6,11 +7,13 @@ interface Properties {
   preview: ImportPreview;
   text: RecipeImportTranslation;
   mode: ImportMode;
-  targetId: string;
+  target: ImportRecipeOption | null;
+  tenantSlug: string;
+  title: string;
   referencedRecipeId?: string;
   sourceKey: string;
   onMode: (mode: ImportMode) => void;
-  onTarget: (targetId: string) => void;
+  onTarget: (target: ImportRecipeOption) => void;
   onSource: (sourceKey: string) => void;
 }
 
@@ -42,41 +45,24 @@ export default function ImportDestination(properties: Properties): JSX.Element {
       ) : null}
       {mode === 'CREATE' ? null : (
         <>
-          <label>
-            {text.destination.target}
-            <select
-              required
-              disabled={properties.referencedRecipeId !== undefined}
-              value={properties.targetId}
-              onChange={(event: ChangeEvent<HTMLSelectElement>): void =>
-                properties.onTarget(event.currentTarget.value)
-              }
-            >
-              <option value="" disabled>
-                {text.destination.choose}
-              </option>
-              {preview.recipes
-                .filter(
-                  (recipe: ImportRecipeOption): boolean =>
-                    properties.referencedRecipeId === undefined ||
-                    recipe.publicId === properties.referencedRecipeId,
-                )
-                .map((recipe: ImportRecipeOption): JSX.Element => (
-                  <option key={recipe.publicId} value={recipe.publicId}>
-                    {recipe.title} (/{recipe.slug})
-                  </option>
-                ))}
-            </select>
-          </label>
-          {properties.referencedRecipeId !== undefined &&
-          !preview.recipes.some(
-            (recipe: ImportRecipeOption): boolean =>
-              recipe.publicId === properties.referencedRecipeId,
-          ) ? (
+          {properties.referencedRecipeId === undefined ? (
+            <ImportTargetSearch
+              tenantSlug={properties.tenantSlug}
+              title={properties.title}
+              selected={properties.target}
+              text={text}
+              onSelect={properties.onTarget}
+            />
+          ) : properties.target === null ? (
             <p className="message" role="alert">
               {text.errors.RECIPE_NOT_FOUND}
             </p>
-          ) : null}
+          ) : (
+            <label>
+              {text.destination.target}
+              <input readOnly value={`${properties.target.title} (/${properties.target.slug})`} />
+            </label>
+          )}
           <p className="hint">
             {mode === 'UPDATE' ? text.destination.updateHint : text.destination.variantHint}
           </p>

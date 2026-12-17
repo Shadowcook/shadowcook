@@ -307,7 +307,9 @@ corresponding ingredient or unit creation permission.
   must be unique within the target recipe.
 
 Updating or adding a variant keeps the target recipe's URL and published revision.
-The wizard opens the saved draft in the editor after a successful import.
+The target search suggests recipes based on the imported title. Search by title
+or URL slug to choose another target. The wizard preselects the target for a
+document with explicit step references and opens the saved draft after import.
 
 `POST /cookbook/tenants/{tenantSlug}/recipe-imports/preview` accepts a `json`
 string. `POST /cookbook/tenants/{tenantSlug}/recipe-imports` commits the

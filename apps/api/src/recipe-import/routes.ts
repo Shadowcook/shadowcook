@@ -1,6 +1,11 @@
+import {
+  referencedRecipeOption,
+  searchImportRecipeTargets,
+  type ImportRecipeOption,
+} from './recipe-targets.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient, QueryResult } from 'pg';
-import { requireTenantAnyPermission } from '../admin/authorization.js';
+import { requireTenantAnyPermission, requireTenantPermission } from '../admin/authorization.js';
 import { currentAuthenticatedPrincipal, type AuthenticatedPrincipal } from '../auth/principal.js';
 import { editorCategories, type EditorCategory } from '../cookbook/editor-categories.js';
 import { ingredientCatalogue, unitCatalogue } from './catalogue.js';
@@ -76,27 +81,6 @@ async function importAccess(
   };
 }
 
-interface ImportRecipeOption {
-  publicId: string;
-  slug: string;
-  title: string;
-}
-
-async function importRecipeOptions(
-  client: PoolClient,
-  tenantId: string,
-): Promise<ImportRecipeOption[]> {
-  const result: QueryResult<ImportRecipeOption> = await client.query<ImportRecipeOption>(
-    `SELECT recipe.public_id AS "publicId", recipe.slug, revision.title
-     FROM ordinary_recipe AS recipe
-     INNER JOIN recipe_revision AS revision ON revision.id = COALESCE(recipe.draft_revision_id, recipe.published_revision_id)
-     WHERE recipe.tenant_id = $1 AND recipe.deleted_at IS NULL
-     ORDER BY lower(revision.title), recipe.slug`,
-    [tenantId],
-  );
-  return result.rows;
-}
-
 export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): void {
   api.register(async (scope: FastifyInstance): Promise<void> => {
     scope.addHook('onRequest', async (_request, reply): Promise<void> => {
@@ -162,9 +146,17 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
           const units: MatchCandidate[] = await unitCatalogue(client, access.tenantId);
           const categories: EditorCategory[] = await editorCategories(client, access.tenantId);
           const canUpdateRecipe: boolean = access.codes.includes('recipe:update');
-          const recipes: ImportRecipeOption[] = canUpdateRecipe
-            ? await importRecipeOptions(client, access.tenantId)
-            : [];
+          const reference: PortableStepReference | undefined = document.recipe.steps.find(
+            (step): step is PortableStepReference => 'targetStep' in step,
+          );
+          const recipes: ImportRecipeOption[] =
+            canUpdateRecipe && reference !== undefined
+              ? await referencedRecipeOption(
+                  client,
+                  access.tenantId,
+                  reference.targetStep.recipePublicId,
+                )
+              : [];
           await client.query('COMMIT');
           return reply.send({
             document,
@@ -197,6 +189,37 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
         }
       },
     );
+
+    scope.get('/cookbook/tenants/:tenantSlug/recipe-imports/targets', async (request, reply) => {
+      const { tenantSlug }: { tenantSlug: string } = request.params as { tenantSlug: string };
+      const tenantId: string | null = await requireTenantPermission(
+        pool,
+        request,
+        reply,
+        tenantSlug,
+        'recipe:update',
+      );
+      if (tenantId === null) return;
+      const query: { title?: unknown; search?: unknown } = request.query as {
+        title?: unknown;
+        search?: unknown;
+      };
+      const suggest: boolean = query.title !== undefined;
+      const term: unknown = suggest ? query.title : query.search;
+      if (
+        (suggest && query.search !== undefined) ||
+        typeof term !== 'string' ||
+        term.length > 240 ||
+        term.includes('\0')
+      )
+        return reply.code(400).send({
+          code: 'INVALID_RECIPE_IMPORT',
+          error: 'Supply a recipe title or a search term.',
+        });
+      return reply.send({
+        recipes: await searchImportRecipeTargets(pool, tenantId, term.trim(), suggest),
+      });
+    });
 
     scope.get('/cookbook/tenants/:tenantSlug/recipe-imports/catalogue', async (request, reply) => {
       const access: ImportAccess | null = await importAccess(pool, request, reply);

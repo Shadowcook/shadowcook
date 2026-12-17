@@ -2245,6 +2245,76 @@ paths:
                       { '$ref': '#/components/schemas/UnhandledApiError' },
                     ],
                 }
+  /cookbook/tenants/{tenantSlug}/recipe-imports/targets:
+    get:
+      operationId: searchRecipeImportTargets
+      summary: Finds an existing recipe for an update or variant import.
+      description: Requires recipe:update. Supply exactly one query parameter, title or search.
+        Returns active recipes in the target cookbook, using the draft title when present.
+        Title suggestions include partial title matches and return at most 10 recipes.
+        Search results match titles and URL slugs and return at most 25 recipes.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: tenantSlug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: title
+          in: query
+          description: The current imported title used to suggest target recipes.
+          schema:
+            type: string
+            maxLength: 240
+        - name: search
+          in: query
+          description: A user-entered search term.
+          schema:
+            type: string
+            maxLength: 240
+      responses:
+        default: { $ref: '#/components/responses/UnexpectedError' }
+        '200':
+          description: Ranked candidates. Empty query text returns an empty list.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [recipes]
+                properties:
+                  recipes:
+                    type: array
+                    maxItems: 25
+                    items:
+                      $ref: '#/components/schemas/RecipeImportTargetOption'
+        '400':
+          description: INVALID_RECIPE_IMPORT for an invalid search request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeImportError'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: TENANT_PERMISSION_REQUIRED or PASSWORD_CHANGE_REQUIRED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeImportError'
+        '404':
+          description: TENANT_NOT_FOUND.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeImportError'
   /cookbook/tenants/{tenantSlug}/recipe-imports/catalogue:
     get:
       operationId: searchRecipeImportCatalogue
@@ -10422,6 +10492,18 @@ components:
         uses only the selected variant’s authored steps. Referenced steps retain existing
         catalogue assignments. Unused catalogue
         declarations are ignored. Source public IDs are not local mapping targets.
+    RecipeImportTargetOption:
+      type: object
+      additionalProperties: false
+      required: [publicId, slug, title]
+      properties:
+        publicId:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
     RecipeImportPreview:
       type: object
       additionalProperties: false
@@ -10435,19 +10517,10 @@ components:
       properties:
         recipes:
           type: array
-          description: Active recipes in the target cookbook when the principal has recipe:update.
+          description: The active target of an explicit step reference when the principal has recipe:update.
+          maxItems: 1
           items:
-            type: object
-            additionalProperties: false
-            required: [publicId, slug, title]
-            properties:
-              publicId:
-                type: string
-                format: uuid
-              slug:
-                type: string
-              title:
-                type: string
+            $ref: '#/components/schemas/RecipeImportTargetOption'
         categories:
           type: array
           items:
