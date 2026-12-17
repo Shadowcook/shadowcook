@@ -81,7 +81,20 @@ export interface ImportSuggestions {
   suggestedPublicId: string | null;
 }
 
+export type ImportMode = 'CREATE' | 'UPDATE' | 'ADD_VARIANT';
+
+export interface ImportRecipeOption {
+  publicId: string;
+  slug: string;
+  title: string;
+}
+
+export type ImportTarget =
+  | { mode: 'UPDATE'; recipePublicId: string }
+  | { mode: 'ADD_VARIANT'; recipePublicId: string; variantKey: string };
+
 export interface ImportPreview {
+  recipes: ImportRecipeOption[];
   categories: Category[];
   document: ImportDocument;
   permissions: {
@@ -89,6 +102,8 @@ export interface ImportPreview {
     canCreateIngredients: boolean;
     canCreateUnits: boolean;
     canCreateVariants: boolean;
+    canCreateRecipe: boolean;
+    canUpdateRecipe: boolean;
   };
   ingredients: ImportSuggestions[];
   units: ImportSuggestions[];
@@ -120,8 +135,9 @@ export interface ImportVariantDetails {
 
 export interface ImportReviewSubmission {
   document: ImportDocument;
-  slug: string;
-  categoryPublicIds: string[];
+  target?: ImportTarget;
+  slug?: string;
+  categoryPublicIds?: string[];
   ingredients: ImportMapping[];
   units: ImportMapping[];
 }

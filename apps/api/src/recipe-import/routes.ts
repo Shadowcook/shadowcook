@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool, PoolClient, QueryResult } from 'pg';
-import { requireTenantPermission } from '../admin/authorization.js';
+import { requireTenantAnyPermission } from '../admin/authorization.js';
 import { currentAuthenticatedPrincipal, type AuthenticatedPrincipal } from '../auth/principal.js';
 import { editorCategories, type EditorCategory } from '../cookbook/editor-categories.js';
 import { ingredientCatalogue, unitCatalogue } from './catalogue.js';
@@ -12,6 +12,7 @@ import {
   type IngredientCandidate,
 } from './matching.js';
 import { persistImportedRecipe } from './persist.js';
+import { lockImportTarget, selectImportVariant, type TargetRecipe } from './target.js';
 import { parseImportInput } from './requests.js';
 import { requiredImportEntities } from './required-entities.js';
 import {
@@ -34,6 +35,7 @@ interface ImportAccess {
   tenantId: string;
   principalId: string;
   permissions: ImportPermissions;
+  codes: string[];
 }
 
 async function importAccess(
@@ -43,13 +45,10 @@ async function importAccess(
 ): Promise<ImportAccess | null> {
   reply.header('cache-control', 'no-store');
   const slug: string = (request.params as { tenantSlug: string }).tenantSlug;
-  const tenantId: string | null = await requireTenantPermission(
-    pool,
-    request,
-    reply,
-    slug,
+  const tenantId: string | null = await requireTenantAnyPermission(pool, request, reply, slug, [
     'recipe:create',
-  );
+    'recipe:update',
+  ]);
   if (tenantId === null) return null;
   const principal: AuthenticatedPrincipal | null = await currentAuthenticatedPrincipal(
     pool,
@@ -66,6 +65,7 @@ async function importAccess(
   return {
     tenantId,
     principalId: principal.principal_id,
+    codes,
     permissions: {
       canAddIngredientAliases: codes.includes('ingredient:update'),
       canCreateIngredients: codes.includes('ingredient:create'),
@@ -73,6 +73,27 @@ async function importAccess(
       canCreateVariants: codes.includes('variant:create'),
     },
   };
+}
+
+interface ImportRecipeOption {
+  publicId: string;
+  slug: string;
+  title: string;
+}
+
+async function importRecipeOptions(
+  client: PoolClient,
+  tenantId: string,
+): Promise<ImportRecipeOption[]> {
+  const result: QueryResult<ImportRecipeOption> = await client.query<ImportRecipeOption>(
+    `SELECT recipe.public_id AS "publicId", recipe.slug, revision.title
+     FROM ordinary_recipe AS recipe
+     INNER JOIN recipe_revision AS revision ON revision.id = COALESCE(recipe.draft_revision_id, recipe.published_revision_id)
+     WHERE recipe.tenant_id = $1 AND recipe.deleted_at IS NULL
+     ORDER BY lower(revision.title), recipe.slug`,
+    [tenantId],
+  );
+  return result.rows;
 }
 
 export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): void {
@@ -139,11 +160,20 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
           );
           const units: MatchCandidate[] = await unitCatalogue(client, access.tenantId);
           const categories: EditorCategory[] = await editorCategories(client, access.tenantId);
+          const canUpdateRecipe: boolean = access.codes.includes('recipe:update');
+          const recipes: ImportRecipeOption[] = canUpdateRecipe
+            ? await importRecipeOptions(client, access.tenantId)
+            : [];
           await client.query('COMMIT');
           return reply.send({
             document,
+            recipes,
             categories,
-            permissions: access.permissions,
+            permissions: {
+              ...access.permissions,
+              canCreateRecipe: access.codes.includes('recipe:create'),
+              canUpdateRecipe,
+            },
             ingredients: required.ingredients.map((source): EntitySuggestions => {
               const candidates: MatchCandidate[] = ingredientSuggestions(source, ingredients);
               return { key: source.key, candidates, suggestedPublicId: suggestedMatch(candidates) };
@@ -234,6 +264,12 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
             code: 'INVALID_RECIPE_IMPORT',
             error: 'The recipe import request is invalid.',
           });
+        const permission: string = input.target === undefined ? 'recipe:create' : 'recipe:update';
+        if (!access.codes.includes(permission))
+          return reply.code(403).send({
+            code: 'TENANT_PERMISSION_REQUIRED',
+            error: 'A tenant permission is required.',
+          });
         const validation: RecipeValidation = validatePortableRecipe(input.json);
         if (validation.document === null)
           return reply.code(400).send({
@@ -241,7 +277,20 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
             error: 'The recipe document is invalid.',
             issues: validation.issues,
           });
-        if (validation.document.recipe.variants.length > 1 && !access.permissions.canCreateVariants)
+        const document: PortableRecipeDocument | null =
+          input.target?.mode === 'ADD_VARIANT'
+            ? selectImportVariant(validation.document, input.target.variantKey)
+            : validation.document;
+        if (document === null)
+          return reply.code(400).send({
+            code: 'INVALID_RECIPE_IMPORT',
+            error: 'The selected variant does not exist in the recipe document.',
+          });
+        if (
+          !access.permissions.canCreateVariants &&
+          (input.target?.mode === 'ADD_VARIANT' ||
+            (input.target === undefined && document.recipe.variants.length > 1))
+        )
           return reply.code(403).send({
             code: 'IMPORT_CREATE_PERMISSION_REQUIRED',
             error: 'Permission to create variants is required.',
@@ -252,30 +301,39 @@ export function registerRecipeImportRoutes(api: FastifyInstance, pool: Pool): vo
           const mappings: ResolvedMappings = await resolveImportMappings(
             client,
             access.tenantId,
-            validation.document,
+            document,
             input.ingredients,
             input.units,
             access.permissions,
           );
+          const target: TargetRecipe | null =
+            input.target === undefined
+              ? null
+              : await lockImportTarget(client, access.tenantId, input.target.recipePublicId);
           const result: { publicId: string; slug: string } = await persistImportedRecipe(
             client,
             access.tenantId,
             access.principalId,
-            validation.document,
+            document,
             input,
             mappings,
+            target,
+            access.codes,
           );
           await client.query('COMMIT');
-          return reply.code(201).send(result);
+          return reply.code(input.target === undefined ? 201 : 200).send(result);
         } catch (error: unknown) {
           await client.query('ROLLBACK');
           if (error instanceof ImportConflict)
             return reply
               .code(
                 error.code === 'IMPORT_CREATE_PERMISSION_REQUIRED' ||
-                  error.code === 'IMPORT_ALIAS_PERMISSION_REQUIRED'
+                  error.code === 'IMPORT_ALIAS_PERMISSION_REQUIRED' ||
+                  error.code === 'IMPORT_VARIANT_PERMISSION_REQUIRED'
                   ? 403
-                  : 409,
+                  : error.code === 'RECIPE_NOT_FOUND'
+                    ? 404
+                    : 409,
               )
               .send({
                 code: error.code,

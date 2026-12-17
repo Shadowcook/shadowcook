@@ -101,10 +101,15 @@ export type EntityMapping =
   | { key: string; action: 'EXISTING'; publicId: string; addAsAlias?: boolean }
   | { key: string; action: 'CREATE'; name: string; symbol?: string };
 
+export type ImportTarget =
+  | { mode: 'UPDATE'; recipePublicId: string }
+  | { mode: 'ADD_VARIANT'; recipePublicId: string; variantKey: string };
+
 export interface ImportInput {
+  target?: ImportTarget;
   json: string;
-  slug: string;
-  categoryPublicIds: string[];
+  slug?: string;
+  categoryPublicIds?: string[];
   ingredients: EntityMapping[];
   units: EntityMapping[];
 }

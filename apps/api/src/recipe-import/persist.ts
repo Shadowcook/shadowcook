@@ -14,6 +14,7 @@ import type {
   PortableRecipeDocument,
   PortableRecipeReference,
 } from './types.js';
+import { prepareTargetDraft, type TargetRecipe } from './target.js';
 import type { LocalEntity } from './catalogue.js';
 
 export async function persistImportedRecipe(
@@ -23,25 +24,38 @@ export async function persistImportedRecipe(
   document: PortableRecipeDocument,
   input: ImportInput,
   mappings: ResolvedMappings,
+  target: TargetRecipe | null,
+  permissions: readonly string[],
 ): Promise<{ publicId: string; slug: string }> {
+  const categoryPublicIds: string[] =
+    input.target?.mode === 'ADD_VARIANT' ? [] : input.categoryPublicIds!;
   const categories: QueryResult<{ id: string }> = await client.query<{ id: string }>(
     'SELECT id FROM category WHERE tenant_id = $1 AND public_id = ANY($2::uuid[]) FOR SHARE',
-    [tenantId, input.categoryPublicIds],
+    [tenantId, categoryPublicIds],
   );
-  if (categories.rows.length !== input.categoryPublicIds.length)
+  if (categories.rows.length !== categoryPublicIds.length)
     throw new ImportConflict('INVALID_RECIPE_CATEGORY');
-  const recipe: QueryResult<{ id: string; public_id: string; slug: string }> = await client.query(
-    'INSERT INTO ordinary_recipe (tenant_id, lineage_public_id, slug, is_featured) VALUES ($1, $2, $3, false) RETURNING id, public_id, slug',
-    [tenantId, document.recipe.provenance?.lineagePublicId ?? randomUUID(), input.slug],
-  );
-  const created: { id: string; public_id: string; slug: string } = recipe.rows[0]!;
-  const revision: QueryResult<{ id: string }> = await client.query(
-    `INSERT INTO recipe_revision (recipe_id, revision_no, status, title, summary, created_by_principal_id)
-     VALUES ($1, 1, 'DRAFT', $2, $3, $4) RETURNING id`,
-    [created.id, document.recipe.title, document.recipe.summary ?? null, principalId],
-  );
-  const revisionId: string = revision.rows[0]!.id;
-  await recordRecipeContributor(client, revisionId, principalId);
+
+  const recipe: TargetRecipe =
+    target ??
+    (
+      await client.query<TargetRecipe>(
+        'INSERT INTO ordinary_recipe (tenant_id, lineage_public_id, slug, is_featured) VALUES ($1, $2, $3, false) RETURNING id, public_id, slug',
+        [tenantId, document.recipe.provenance?.lineagePublicId ?? randomUUID(), input.slug],
+      )
+    ).rows[0]!;
+  const draft: { revisionId: string; stepOffset: number; variantKeys: Map<string, string> } =
+    input.target === undefined
+      ? await createImportDraft(client, recipe.id, principalId, document)
+      : await prepareTargetDraft(
+          client,
+          tenantId,
+          principalId,
+          input.target,
+          document,
+          permissions,
+        );
+  const { revisionId, stepOffset, variantKeys }: typeof draft = draft;
   for (const category of categories.rows)
     await client.query(
       'INSERT INTO recipe_revision_category (recipe_revision_id, category_id) VALUES ($1, $2)',
@@ -72,7 +86,7 @@ export async function persistImportedRecipe(
     );
     const inserted: QueryResult<{ id: string }> = await client.query(
       'INSERT INTO recipe_step (recipe_revision_id, step_key, sort_order, instruction) VALUES ($1, gen_random_uuid(), $2, $3) RETURNING id',
-      [revisionId, order, instruction],
+      [revisionId, stepOffset + order, instruction],
     );
     const stepId: string = inserted.rows[0]!.id;
     stepIds.set(step.key, stepId);
@@ -112,8 +126,15 @@ export async function persistImportedRecipe(
   for (const variant of document.recipe.variants) {
     const inserted: QueryResult<{ id: string }> = await client.query(
       `INSERT INTO recipe_variant (recipe_revision_id, variant_key, name, slug, is_default, is_visible)
-       VALUES ($1, gen_random_uuid(), $2, $3, $4, $5) RETURNING id`,
-      [revisionId, variant.name, variant.slug, variant.isDefault, variant.isVisible],
+       VALUES ($1, COALESCE($6::uuid, gen_random_uuid()), $2, $3, $4, $5) RETURNING id`,
+      [
+        revisionId,
+        variant.name,
+        variant.slug,
+        variant.isDefault,
+        variant.isVisible,
+        variantKeys.get(variant.slug) ?? null,
+      ],
     );
     const facts: RecipeFactsInput = parseRecipeFactsInput({
       metadata: variant.metadata ?? document.recipe.metadata ?? {},
@@ -126,13 +147,13 @@ export async function persistImportedRecipe(
         [inserted.rows[0]!.id, stepIds.get(key)!],
       );
   }
-  if (document.recipe.provenance !== undefined) {
+  if (target === null && document.recipe.provenance !== undefined) {
     const provenance: NonNullable<PortableRecipeDocument['recipe']['provenance']> =
       document.recipe.provenance;
     await client.query(
       'INSERT INTO recipe_import_source (recipe_id, instance_url, tenant_public_id, remote_recipe_public_id, remote_revision_public_id) VALUES ($1, $2, $3, $4, $5)',
       [
-        created.id,
+        recipe.id,
         provenance.source.instanceUrl,
         provenance.source.tenantPublicId,
         provenance.source.publicId,
@@ -143,9 +164,9 @@ export async function persistImportedRecipe(
   for (const source of document.ingredients) {
     if (source.source === undefined || !mappings.ingredients.has(source.key)) continue;
     await client.query(
-      'INSERT INTO recipe_import_ingredient_source (recipe_id, instance_url, remote_tenant_public_id, remote_ingredient_public_id, ingredient_id) VALUES ($1, $2, $3, $4, $5)',
+      'INSERT INTO recipe_import_ingredient_source (recipe_id, instance_url, remote_tenant_public_id, remote_ingredient_public_id, ingredient_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING',
       [
-        created.id,
+        recipe.id,
         source.source.instanceUrl,
         source.source.tenantPublicId,
         source.source.publicId,
@@ -156,9 +177,9 @@ export async function persistImportedRecipe(
   for (const source of document.units) {
     if (source.source === undefined || !mappings.units.has(source.key)) continue;
     await client.query(
-      'INSERT INTO recipe_import_unit_source (recipe_id, instance_url, remote_tenant_public_id, remote_unit_public_id, unit_id) VALUES ($1, $2, $3, $4, $5)',
+      'INSERT INTO recipe_import_unit_source (recipe_id, instance_url, remote_tenant_public_id, remote_unit_public_id, unit_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING',
       [
-        created.id,
+        recipe.id,
         source.source.instanceUrl,
         source.source.tenantPublicId,
         source.source.publicId,
@@ -166,9 +187,25 @@ export async function persistImportedRecipe(
       ],
     );
   }
-  await client.query('UPDATE ordinary_recipe AS recipe SET draft_revision_id = $1 WHERE id = $2', [
-    revisionId,
-    created.id,
-  ]);
-  return { publicId: created.public_id, slug: created.slug };
+  await client.query(
+    'UPDATE ordinary_recipe AS recipe SET draft_revision_id = $1, updated_at = now() WHERE id = $2',
+    [revisionId, recipe.id],
+  );
+  return { publicId: recipe.public_id, slug: recipe.slug };
+}
+
+async function createImportDraft(
+  client: PoolClient,
+  recipeId: string,
+  principalId: string,
+  document: PortableRecipeDocument,
+): Promise<{ revisionId: string; stepOffset: number; variantKeys: Map<string, string> }> {
+  const revision: QueryResult<{ id: string }> = await client.query<{ id: string }>(
+    `INSERT INTO recipe_revision (recipe_id, revision_no, status, title, summary, created_by_principal_id)
+     VALUES ($1, 1, 'DRAFT', $2, $3, $4) RETURNING id`,
+    [recipeId, document.recipe.title, document.recipe.summary ?? null, principalId],
+  );
+  const revisionId: string = revision.rows[0]!.id;
+  await recordRecipeContributor(client, revisionId, principalId);
+  return { revisionId, stepOffset: 0, variantKeys: new Map<string, string>() };
 }

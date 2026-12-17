@@ -47,7 +47,10 @@ before(async (): Promise<void> => {
   tenant = await assignTenantRole(database.pool, user.principalId, 'import-cookbook', [
     'recipe:create',
     'recipe:update',
+    'recipe:publish',
     'variant:create',
+    'variant:update',
+    'variant:delete',
     'variant:read',
     'ingredient:create',
     'ingredient:update',
@@ -466,4 +469,134 @@ test('explicit ingredient aliases require update permission, preserve authored n
     ).rows[0]!.count,
     1,
   );
+});
+
+interface ImportedRevision {
+  draft_title: string | null;
+  published_title: string | null;
+  slug: string;
+}
+
+interface ImportedVariant {
+  slug: string;
+  variant_key: string;
+  is_default: boolean;
+  instructions: string[];
+}
+
+async function importedVariants(recipePublicId: string): Promise<ImportedVariant[]> {
+  const result: QueryResult<ImportedVariant> = await database.pool.query<ImportedVariant>(
+    `SELECT variant.slug, variant.variant_key, variant.is_default,
+       array_agg(step.instruction ORDER BY step.sort_order) AS instructions
+     FROM recipe
+     INNER JOIN recipe_variant AS variant ON variant.recipe_revision_id = COALESCE(recipe.draft_revision_id, recipe.published_revision_id)
+     INNER JOIN recipe_variant_step_override AS membership ON membership.variant_id = variant.id
+     INNER JOIN recipe_step AS step ON step.id = membership.step_id
+     WHERE recipe.public_id = $1 GROUP BY variant.id ORDER BY variant.slug`,
+    [recipePublicId],
+  );
+  return result.rows;
+}
+
+test('updates the target draft while retaining the published recipe, URL and matching variant keys', async (): Promise<void> => {
+  const original: PortableRecipeDocument = example('variants');
+  const created: LightMyRequestResponse = await submit(payload(original, 'update-target'));
+  assert.equal(created.statusCode, 201, created.body);
+  const recipePublicId: string = created.json<{ publicId: string }>().publicId;
+  const published: LightMyRequestResponse = await api.inject({
+    method: 'POST',
+    url: `/cookbook/tenants/${tenant.slug}/recipes/${recipePublicId}/publish`,
+    headers: { cookie },
+  });
+  assert.equal(published.statusCode, 200, published.body);
+  const [retained]: ImportedVariant[] = await importedVariants(recipePublicId);
+  const replacement: PortableRecipeDocument = example();
+  replacement.recipe.title = 'Revised title';
+  replacement.recipe.variants[0]!.slug = retained!.slug;
+  const update: ImportInput = {
+    ...payload(replacement, 'update-content'),
+    slug: undefined,
+    target: { mode: 'UPDATE', recipePublicId },
+  };
+  assert.equal((await submit(update, restrictedCookie)).statusCode, 403);
+  const updated: LightMyRequestResponse = await submit(update);
+  assert.equal(updated.statusCode, 200, updated.body);
+  assert.deepEqual(updated.json(), { publicId: recipePublicId, slug: 'update-target' });
+  const result: QueryResult<ImportedRevision> = await database.pool.query<ImportedRevision>(
+    `SELECT draft.title AS draft_title, published.title AS published_title, recipe.slug
+     FROM recipe
+     INNER JOIN recipe_revision AS draft ON draft.id = recipe.draft_revision_id
+     INNER JOIN recipe_revision AS published ON published.id = recipe.published_revision_id
+     WHERE recipe.public_id = $1`,
+    [recipePublicId],
+  );
+  assert.deepEqual(result.rows, [
+    {
+      draft_title: replacement.recipe.title,
+      published_title: original.recipe.title,
+      slug: 'update-target',
+    },
+  ]);
+  assert.deepEqual(await importedVariants(recipePublicId), [
+    {
+      slug: retained!.slug,
+      variant_key: retained!.variant_key,
+      is_default: true,
+      instructions: replacement.recipe.steps.map((step): string => step.instruction),
+    },
+  ]);
+});
+
+test('appends only the selected variant and its steps, and rolls back a duplicate variant URL', async (): Promise<void> => {
+  const created: LightMyRequestResponse = await submit(payload(example(), 'variant-target'));
+  assert.equal(created.statusCode, 201, created.body);
+  const recipePublicId: string = created.json<{ publicId: string }>().publicId;
+  const beforeImport: ImportedVariant[] = await importedVariants(recipePublicId);
+  const document: PortableRecipeDocument = example('variants');
+  const selected: PortableVariant = document.recipe.variants[0]!;
+  selected.slug = 'new-soup-variant';
+  const selectedSteps: PortableRecipeDocument['recipe']['steps'] = document.recipe.steps.filter(
+    (step): boolean => selected.includedStepKeys.includes(step.key),
+  );
+  const input: ImportInput = {
+    ...payload(
+      { ...document, recipe: { ...document.recipe, steps: selectedSteps } },
+      'variant-content',
+    ),
+    json: JSON.stringify(document),
+    slug: undefined,
+    categoryPublicIds: undefined,
+    target: { mode: 'ADD_VARIANT', recipePublicId, variantKey: selected.key },
+  };
+  const appended: LightMyRequestResponse = await submit(input);
+  assert.equal(appended.statusCode, 200, appended.body);
+  assert.deepEqual(appended.json(), { publicId: recipePublicId, slug: 'variant-target' });
+  const afterImport: ImportedVariant[] = await importedVariants(recipePublicId);
+  assert.deepEqual(
+    afterImport.filter((variant: ImportedVariant): boolean => variant.is_default),
+    beforeImport,
+  );
+  assert.equal(afterImport.length, 2);
+  assert.deepEqual(
+    afterImport.find((variant: ImportedVariant): boolean => variant.slug === selected.slug)
+      ?.instructions,
+    selectedSteps.map((step): string => step.instruction),
+  );
+
+  const beforeConflict: object = await counts();
+  const conflict: LightMyRequestResponse = await submit({
+    ...input,
+    ingredients: input.ingredients.map((mapping) =>
+      mapping.action === 'CREATE' ? { ...mapping, name: mapping.name + ' conflict' } : mapping,
+    ),
+    units: input.units.map((mapping) =>
+      mapping.action === 'CREATE'
+        ? { ...mapping, name: mapping.name + ' conflict', symbol: mapping.symbol + '-conflict' }
+        : mapping,
+    ),
+  });
+  assert.equal(conflict.statusCode, 409, conflict.body);
+  assert.equal(conflict.json<{ code: string }>().code, 'IMPORT_VARIANT_SLUG_CONFLICT');
+  assert.deepEqual(await counts(), beforeConflict);
+  assert.deepEqual(await importedVariants(recipePublicId), afterImport);
 });

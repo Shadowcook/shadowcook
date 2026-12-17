@@ -62,14 +62,12 @@ export default function RecipeManagementList(
     <section className="recipe-editor recipe-management">
       <p className="eyebrow">{text.dashboard.recipes}</p>
       <h1>{text.dashboard.recipes}</h1>
-      {properties.canCreateRecipes ? (
-        <a
-          className="button--secondary"
-          href={`/${encodeURIComponent(properties.tenantSlug)}/manage/recipes/import`}
-        >
-          {text.recipeImport.title}
-        </a>
-      ) : null}
+      <a
+        className="button--secondary"
+        href={`/${encodeURIComponent(properties.tenantSlug)}/manage/recipes/import`}
+      >
+        {text.recipeImport.title}
+      </a>
       {properties.canCreateRecipes ? (
         <button
           type="button"

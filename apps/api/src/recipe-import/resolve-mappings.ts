@@ -19,7 +19,10 @@ export class ImportConflict extends Error {
       | 'IMPORT_UNIT_MISMATCH'
       | 'IMPORT_CREATE_PERMISSION_REQUIRED'
       | 'IMPORT_ALIAS_PERMISSION_REQUIRED'
-      | 'INVALID_RECIPE_CATEGORY',
+      | 'INVALID_RECIPE_CATEGORY'
+      | 'RECIPE_NOT_FOUND'
+      | 'IMPORT_VARIANT_SLUG_CONFLICT'
+      | 'IMPORT_VARIANT_PERMISSION_REQUIRED',
   ) {
     super(code);
   }

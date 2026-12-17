@@ -19,11 +19,17 @@ import type {
   ImportChoice,
   ImportDocument,
   ImportMapping,
+  ImportMode,
+  ImportTarget,
+  ImportStep,
+  ImportEntry,
+  ImportSuggestions,
   ImportPreview,
   ImportReviewSubmission,
   ImportVariant,
   ImportVariantDetails,
 } from './types';
+import ImportDestination from './ImportDestination';
 import ImportMappingTable from './ImportMappingTable';
 import ImportRecipeDetails from './ImportRecipeDetails';
 import ImportRecipePreview from './ImportRecipePreview';
@@ -45,6 +51,14 @@ interface Properties {
 
 export default function ImportReview(properties: Properties): JSX.Element {
   const { preview, text }: Properties = properties;
+  const [mode, setMode] = useState<ImportMode>(
+    preview.permissions.canCreateRecipe ? 'CREATE' : 'UPDATE',
+  );
+  const [targetId, setTargetId] = useState<string>('');
+  const [sourceKey, setSourceKey] = useState<string>(
+    preview.document.recipe.variants.find((variant: ImportVariant): boolean => variant.isDefault)!
+      .key,
+  );
   const [step, setStep] = useState<ReviewStep>(0);
   const [ingredients, setIngredients] = useState<ImportChoice[]>(
     initialImportChoices(preview.ingredients, preview.document.ingredients),
@@ -66,18 +80,55 @@ export default function ImportReview(properties: Properties): JSX.Element {
   const heading: RefObject<HTMLHeadingElement | null> = useRef<HTMLHeadingElement>(null);
   const status: RecipeSlugStatus = useRecipeSlugAvailability(
     properties.tenantSlug,
-    slug,
+    mode === 'CREATE' ? slug : '',
     null,
     null,
+  );
+  const addingVariant: boolean = mode === 'ADD_VARIANT';
+  const variants: ImportVariant[] = addingVariant
+    ? preview.document.recipe.variants.filter(
+        (variant: ImportVariant): boolean => variant.key === sourceKey,
+      )
+    : preview.document.recipe.variants;
+  const editedVariants: ImportVariantDetails[] = variantDetails.filter(
+    (variant: ImportVariantDetails): boolean => !addingVariant || variant.key === sourceKey,
   );
   const variantsAllowed: boolean =
-    preview.document.recipe.variants.length === 1 || preview.permissions.canCreateVariants;
+    preview.permissions.canCreateVariants ||
+    mode === 'UPDATE' ||
+    (mode === 'CREATE' && variants.length === 1);
   const document: ImportDocument = recipeWithVariantDetails(
     preview.document,
-    variantDetails,
+    editedVariants,
     text.recipeEditor.variantDefault,
   );
-  document.recipe.title = title.trim();
+  if (addingVariant) {
+    const variant: ImportVariant = document.recipe.variants.find(
+      (candidate: ImportVariant): boolean => candidate.key === sourceKey,
+    )!;
+    const stepKeys: Set<string> = new Set(variant.includedStepKeys);
+    document.recipe.steps = document.recipe.steps.filter((step: ImportStep): boolean =>
+      stepKeys.has(step.key),
+    );
+    document.recipe.variants = [{ ...variant, isDefault: true, isVisible: true }];
+  } else {
+    document.recipe.title = title.trim();
+  }
+  const entries: ImportEntry[] = document.recipe.steps.flatMap(
+    (step: ImportStep): ImportEntry[] => step.entries,
+  );
+  const ingredientKeys: Set<string | undefined> = new Set(
+    entries.map((entry: ImportEntry): string | undefined => entry.ingredientKey),
+  );
+  const unitKeys: Set<string | undefined> = new Set(
+    entries.map((entry: ImportEntry): string | undefined => entry.unitKey),
+  );
+  const ingredientSuggestions: ImportSuggestions[] = preview.ingredients.filter(
+    (suggestion: ImportSuggestions): boolean => ingredientKeys.has(suggestion.key),
+  );
+  const unitSuggestions: ImportSuggestions[] = preview.units.filter(
+    (suggestion: ImportSuggestions): boolean => unitKeys.has(suggestion.key),
+  );
   const headings: string[] = [
     text.recipeImport.wizard.overview,
     text.recipeImport.wizard.details,
@@ -114,17 +165,18 @@ export default function ImportReview(properties: Properties): JSX.Element {
       return;
     }
     if (
-      title.trim().length === 0 ||
-      title.length > 240 ||
-      variantDetails.some(
+      (mode !== 'CREATE' && targetId.length === 0) ||
+      (!addingVariant && (title.trim().length === 0 || title.length > 240)) ||
+      editedVariants.some(
         (variant: ImportVariantDetails): boolean =>
-          importVariantSlugStatus(variant, variantDetails) !== 'valid',
+          importVariantSlugStatus(variant, editedVariants) !== 'valid',
       ) ||
-      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
-      slug.length > 160 ||
-      status === 'conflict' ||
-      status === 'invalid' ||
-      status === 'checking' ||
+      (mode === 'CREATE' &&
+        (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
+          slug.length > 160 ||
+          status === 'conflict' ||
+          status === 'invalid' ||
+          status === 'checking')) ||
       !variantsAllowed
     ) {
       setIncomplete(true);
@@ -136,17 +188,30 @@ export default function ImportReview(properties: Properties): JSX.Element {
       setStep(2);
       return;
     }
-    const ingredientMappings: ImportMapping[] | null = importMappings(ingredients, false);
-    const unitMappings: ImportMapping[] | null = importMappings(units, true);
+    const ingredientMappings: ImportMapping[] | null = importMappings(
+      ingredients.filter((choice: ImportChoice): boolean => ingredientKeys.has(choice.key)),
+      false,
+    );
+    const unitMappings: ImportMapping[] | null = importMappings(
+      units.filter((choice: ImportChoice): boolean => unitKeys.has(choice.key)),
+      true,
+    );
     if (ingredientMappings === null || unitMappings === null) {
       setIncomplete(true);
       return;
     }
     setIncomplete(false);
+    const target: ImportTarget | undefined =
+      mode === 'CREATE'
+        ? undefined
+        : mode === 'UPDATE'
+          ? { mode, recipePublicId: targetId }
+          : { mode, recipePublicId: targetId, variantKey: sourceKey };
     await properties.onSubmit({
       document,
-      slug,
-      categoryPublicIds: categories,
+      target,
+      slug: mode === 'CREATE' ? slug : undefined,
+      categoryPublicIds: addingVariant ? undefined : categories,
       ingredients: ingredientMappings,
       units: unitMappings,
     });
@@ -161,25 +226,55 @@ export default function ImportReview(properties: Properties): JSX.Element {
         {step === 0 ? (
           <ImportRecipePreview document={document} text={text} />
         ) : step === 1 ? (
-          <ImportRecipeDetails
-            text={text}
-            title={title}
-            slug={slug}
-            slugStatus={status}
-            categories={properties.categories}
-            selectedCategoryIds={categories}
-            variants={preview.document.recipe.variants}
-            variantDetails={variantDetails}
-            onSlug={setSlug}
-            onTitle={changeTitle}
-            onCategories={setCategories}
-            onVariantDetails={setVariantDetails}
-          />
+          <>
+            <ImportDestination
+              preview={preview}
+              text={text.recipeImport}
+              mode={mode}
+              targetId={targetId}
+              sourceKey={sourceKey}
+              onMode={setMode}
+              onTarget={setTargetId}
+              onSource={setSourceKey}
+            />
+            <ImportRecipeDetails
+              text={text}
+              showRecipeFields={!addingVariant}
+              showSlug={mode === 'CREATE'}
+              title={title}
+              slug={slug}
+              slugStatus={status}
+              categories={properties.categories}
+              selectedCategoryIds={categories}
+              variants={
+                addingVariant
+                  ? variants.map((variant: ImportVariant): ImportVariant => ({
+                      ...variant,
+                      isDefault: false,
+                    }))
+                  : variants
+              }
+              variantDetails={editedVariants}
+              onSlug={setSlug}
+              onTitle={changeTitle}
+              onCategories={setCategories}
+              onVariantDetails={(updated: ImportVariantDetails[]): void => {
+                setVariantDetails((current: ImportVariantDetails[]): ImportVariantDetails[] =>
+                  current.map(
+                    (detail: ImportVariantDetails): ImportVariantDetails =>
+                      updated.find(
+                        (candidate: ImportVariantDetails): boolean => candidate.key === detail.key,
+                      ) ?? detail,
+                  ),
+                );
+              }}
+            />
+          </>
         ) : (
           <>
             <p>{text.recipeImport.mappingHint}</p>
             <ImportMappingTable
-              suggestions={preview.ingredients}
+              suggestions={ingredientSuggestions}
               entities={preview.document.ingredients}
               choices={ingredients}
               isUnit={false}
@@ -192,7 +287,7 @@ export default function ImportReview(properties: Properties): JSX.Element {
               onError={properties.onError}
             />
             <ImportMappingTable
-              suggestions={preview.units}
+              suggestions={unitSuggestions}
               entities={preview.document.units}
               choices={units}
               isUnit

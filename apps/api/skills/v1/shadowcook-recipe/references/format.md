@@ -252,29 +252,54 @@ These require a manual authoring review.
 
 ## Upload and draft import
 
-Users can select a JSON file or paste JSON at `/{tenantSlug}/manage/recipes/import` in the
-cookbook UI. Both inputs use the same server-side validation and catalogue review.
-Each used ingredient and unit needs an explicit local selection; unique exact matches
-may be suggested. Unknown unit definitions have no automatic selection. New catalogue
-entries require the corresponding creation permissions. Additional variants require
-variant creation permission. The import creates one draft and never publishes it.
+Users can select a JSON file or paste JSON at `/{tenantSlug}/manage/recipes/import`.
+The wizard shows a recipe overview, import action and editable details, then
+catalogue assignment tables. Empty variant names use the UI locale's default
+variant label. Each used ingredient and unit needs an explicit local selection.
+The wizard can preselect unambiguous exact matches. Units with unknown source
+definitions require a manual selection. New catalogue entries require the
+corresponding ingredient or unit creation permission.
 
-The HTTP API accepts a `json` string at
-`POST /cookbook/tenants/{tenantSlug}/recipe-imports/preview`. The commit endpoint is
-`POST /cookbook/tenants/{tenantSlug}/recipe-imports`, with the original JSON, selected
-recipe URL slug, category public IDs and ingredient/unit mappings. These endpoints
-require ordinary cookbook permissions; AI-context reader credentials cannot use them.
-Recipe references are retained as authored title-and-URL text. Source identities remain
-unverified claims and do not activate federation or establish trusted persistent mappings.
+- **Create a new recipe** requires `recipe:create`. The user chooses a recipe URL
+  slug and categories. Importing multiple variants requires `variant:create`.
+- **Update an existing recipe** requires `recipe:update`. The user selects an active
+  recipe in the same cookbook. The import replaces the draft's title, summary,
+  categories, steps and variants. Supply the complete desired content. Variants with
+  the same URL slug retain their local identity. The affected variants require the
+  corresponding `variant:create`, `variant:update` or `variant:delete` permissions.
+- **Add a variant to an existing recipe** requires `recipe:update` and
+  `variant:create`. The user selects the target recipe and one source variant.
+  Shadowcook appends the selected variant's steps with explicit membership in the
+  new non-default variant. Include all steps that variant needs. The target's
+  existing variants and step memberships are preserved. The new variant's slug
+  must be unique within the target recipe.
+
+Updating or adding a variant keeps the target recipe's URL and published revision.
+The wizard opens the saved draft in the editor after a successful import.
+
+`POST /cookbook/tenants/{tenantSlug}/recipe-imports/preview` accepts a `json`
+string. `POST /cookbook/tenants/{tenantSlug}/recipe-imports` commits the
+reviewed `json` string and the `ingredients` and `units` mapping arrays.
+The import action is part of the HTTP request envelope. Apply the fields for the
+selected action:
+
+| Action      | Additional request fields                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| Create      | `slug` and `categoryPublicIds`                                                                                    |
+| Update      | `target: { mode: "UPDATE", recipePublicId }` and `categoryPublicIds`                                              |
+| Add variant | `target: { mode: "ADD_VARIANT", recipePublicId, variantKey }`, with `variantKey` taken from the portable document |
+
+For variant imports, provide mappings only for ingredients and units used by the
+selected variant's steps. These endpoints require ordinary cookbook permissions.
+AI-context reader credentials grant read access to the shared context. Recipe
+references are retained as authored title-and-URL text. Source identities remain
+unverified claims.
 
 The import limit is 1 MiB of UTF-8 recipe JSON, nesting depth 64, 500 ingredient
 declarations, 200 unit declarations, 500 steps, 50 variants, 100 recipe references
 and 5000 entries. Source identities within each catalogue must be unique.
 
-The import UI is a wizard with Next, Previous and Finish controls. It presents an
-informational recipe overview, editable URL/category/variant details, then assignment
-tables. Empty variant-name inputs use the UI locale's default variant label. Existing
-step memberships and variant slugs are retained. Searchable assignment boxes keep
+Searchable assignment boxes keep
 the permitted new-entry choice first, then the original ingredient's suggestions
 above the currently filtered catalogue entries. Selecting a new entry clears and
 disables the alias checkbox.

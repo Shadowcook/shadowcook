@@ -27,8 +27,9 @@ export function isCookbookManagementAccessDenied(
     case 'trash':
       return cookbook.canDeleteRecipes !== true;
     case 'new':
-    case 'import':
       return !cookbook.canCreateRecipes;
+    case 'import':
+      return !cookbook.canManageRecipes;
     case 'manage':
       return cookbookManagementPath(cookbook, '') === null;
     case 'manage-users':

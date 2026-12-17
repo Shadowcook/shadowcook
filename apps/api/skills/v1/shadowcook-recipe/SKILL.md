@@ -143,13 +143,23 @@ environment. If the script cannot run, use another Draft-07 JSON Schema validato
 and check the semantic rules explicitly. State when validation was not performed.
 
 Return the JSON as a downloadable file when supported, otherwise as one JSON code
-block. Keep explanations outside the JSON. Users can upload the file or paste its contents at `/{tenantSlug}/manage/recipes/import`,
-follow the import wizard through a read-only overview, URL/category/variant details,
-and ingredient/unit assignment tables, then finish to save a new draft. Searchable
-selection boxes show the permitted new-entry choice first, followed by original-ingredient
-suggestions and filtered existing entries. Selecting a new entry clears and disables
-the alias checkbox.
-Users may explicitly add the original ingredient name as an alias of a selected
-existing ingredient when they have ingredient-edit permission. The UI also supports
-explicitly creating new catalogue entries when permitted. AI-sharing contexts remain read-only;
-do not claim to have saved or published a recipe when only delivering the JSON file.
+block. Keep explanations outside the JSON. Tell the user which import action fits
+their request at `/{tenantSlug}/manage/recipes/import`:
+
+- **Create a new recipe** saves the document as a new draft.
+- **Update an existing recipe** replaces the target draft's title, summary,
+  categories, steps and variants. Deliver the complete recipe, including every
+  variant and its step memberships that the user wants to keep. Preserve a variant's
+  existing URL slug when it should retain its identity.
+- **Add a variant to an existing recipe** adds one selected source variant. Include
+  every step the variant needs, including steps shared with other preparations.
+  Give the variant a URL slug that is unique within the target recipe. For a document
+  containing only the new variant, set it as the visible default to satisfy the
+  portable format. Shadowcook adds it as a non-default variant and keeps the
+  target recipe's existing variants and their steps.
+
+The user selects the target recipe in the wizard and reviews the ingredient and
+unit assignments before finishing. The published recipe stays available until the
+user publishes the draft. See [the format guide](references/format.md) for the
+import workflow and permissions. Return the file for the user to import.
+AI-sharing contexts remain read-only.
